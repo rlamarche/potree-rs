@@ -43,6 +43,22 @@ path = "examples/read_native_blocking_http.rs"
 name = "read_native_blocking_http"
 required-features = ["blocking_reqwest"]
 
+[[example]]
+name = "dump_potree"
+required-features = ["fs", "tokio_dev"]
+
+[[test]]
+name = "streaming_hierarchy"
+required-features = ["convert"]
+
+[[test]]
+name = "streaming_smoke"
+required-features = ["convert"]
+
+[[test]]
+name = "streaming_roundtrip"
+required-features = ["convert", "tokio_dev"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
