@@ -252,8 +252,8 @@ impl AttributeMetadata {
 
     /// Decode one point of a generic attribute.
     /// Like Potree, 64 bits types are normalized in `[min, max]` to fit in a f32.
-    /// The original value is added to `exact` when it may not fit in a f32.
-    fn decode(&self, bytes: &[u8], output: &mut [f32], exact: &mut Vec<f64>) {
+    /// The original value is added to `f64_values` when it may not fit in a f32.
+    fn decode(&self, bytes: &[u8], output: &mut [f32], f64_values: &mut Vec<f64>) {
         let element_size = self.element_size as usize;
         let is_lossy = matches!(
             self.r#type,
@@ -267,7 +267,7 @@ impl AttributeMetadata {
         for (i, output) in output.iter_mut().enumerate() {
             let value = self.r#type.parse(&bytes[i * element_size..]);
             if is_lossy {
-                exact.push(value);
+                f64_values.push(value);
             }
 
             *output = if element_size > 4 {
@@ -410,7 +410,7 @@ impl Metadata {
             let element_size = point_attribute.element_size as usize;
 
             // values that f32 can't represent exactly
-            let mut exact: Vec<f64> = Vec::new();
+            let mut f64_values: Vec<f64> = Vec::new();
 
             match point_attribute.name.as_str() {
                 "POSITION_CARTESIAN" | "position" => {
@@ -430,7 +430,7 @@ impl Metadata {
 
                         for (i, value) in position.into_iter().enumerate() {
                             attribute[i] = value as f32;
-                            exact.push(value);
+                            f64_values.push(value);
                         }
                     }
                 }
@@ -456,13 +456,13 @@ impl Metadata {
                         let bytes = &buffer[(point_offset + attribute_offset)
                             ..(point_offset + attribute_offset + attribute_size)];
 
-                        point_attribute.decode(bytes, attribute, &mut exact);
+                        point_attribute.decode(bytes, attribute, &mut f64_values);
                     }
                 }
             }
 
-            if !exact.is_empty() {
-                point_buffer.set_exact(index, exact);
+            if !f64_values.is_empty() {
+                point_buffer.set_f64_values(index, f64_values);
             }
 
             attribute_offset += attribute_size;
@@ -516,7 +516,7 @@ impl Metadata {
             };
 
             // values that f32 can't represent exactly
-            let mut exact: Vec<f64> = Vec::new();
+            let mut f64_values: Vec<f64> = Vec::new();
 
             match point_attribute.name.as_str() {
                 "POSITION_CARTESIAN" | "position" => {
@@ -533,7 +533,7 @@ impl Metadata {
 
                         for (i, value) in position.into_iter().enumerate() {
                             attribute[i] = value as f32;
-                            exact.push(value);
+                            f64_values.push(value);
                         }
 
                         byte_offset += 16;
@@ -556,15 +556,15 @@ impl Metadata {
                         let bytes = &decompressed_buffer
                             [byte_offset..byte_offset + point_attribute.size as usize];
 
-                        point_attribute.decode(bytes, attribute, &mut exact);
+                        point_attribute.decode(bytes, attribute, &mut f64_values);
 
                         byte_offset += attribute_size;
                     }
                 }
             }
 
-            if !exact.is_empty() {
-                point_buffer.set_exact(index, exact);
+            if !f64_values.is_empty() {
+                point_buffer.set_f64_values(index, f64_values);
             }
         }
 

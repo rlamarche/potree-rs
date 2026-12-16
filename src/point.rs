@@ -86,7 +86,7 @@ pub struct PointBuffer {
     /// Location of each attribute in a point.
     pub layout: Arc<AttributeLayout>,
     /// Values of the attributes that don't fit in a f32, by index in the layout.
-    exact: Vec<(usize, Vec<f64>)>,
+    f64_values: Vec<(usize, Vec<f64>)>,
 }
 
 impl PointBuffer {
@@ -102,7 +102,7 @@ impl PointBuffer {
             stride,
             attributes: Vec::new(),
             layout: layout.into(),
-            exact: Vec::new(),
+            f64_values: Vec::new(),
         }
     }
 
@@ -115,7 +115,7 @@ impl PointBuffer {
             stride,
             attributes: vec![0.0; stride * size],
             layout: layout.into(),
-            exact: Vec::new(),
+            f64_values: Vec::new(),
         }
     }
 
@@ -136,16 +136,16 @@ impl PointBuffer {
         self.attributes.extend_from_slice(attrs);
         self.count += 1;
 
-        for (index, values) in &mut self.exact {
+        for (index, values) in &mut self.f64_values {
             let info = &self.layout[*index];
             let attribute = &attrs[info.offset..info.offset + info.stride];
             values.extend(attribute.iter().copied().map(f64::from));
         }
     }
 
-    pub(crate) fn set_exact(&mut self, index: usize, values: Vec<f64>) {
-        self.exact.retain(|(i, _)| *i != index);
-        self.exact.push((index, values));
+    pub(crate) fn set_f64_values(&mut self, index: usize, values: Vec<f64>) {
+        self.f64_values.retain(|(i, _)| *i != index);
+        self.f64_values.push((index, values));
     }
 
     /// Absolute positions of all points, without precision loss.
@@ -156,7 +156,7 @@ impl PointBuffer {
             .layout
             .iter()
             .position(|a| a.r#type == AttributeType::Position && a.stride == 3)?;
-        let (_, values) = self.exact.iter().find(|(i, _)| *i == index)?;
+        let (_, values) = self.f64_values.iter().find(|(i, _)| *i == index)?;
 
         Some(values.as_chunks().0)
     }
@@ -168,7 +168,7 @@ impl PointBuffer {
     pub fn attribute_f64(&self, name: &str) -> Option<Cow<'_, [f64]>> {
         let index = self.layout.iter().position(|a| a.name == name)?;
 
-        if let Some((_, values)) = self.exact.iter().find(|(i, _)| *i == index) {
+        if let Some((_, values)) = self.f64_values.iter().find(|(i, _)| *i == index) {
             return Some(values.into());
         }
 
@@ -217,7 +217,7 @@ impl PointBuffer {
     /// The `f64` values of this attribute are dropped, as they would no longer match.
     pub fn attribute_slice_mut(&mut self, name: &str) -> Option<AttributeSliceMut<'_>> {
         let index = self.layout.iter().position(|a| a.name == name)?;
-        self.exact.retain(|(i, _)| *i != index);
+        self.f64_values.retain(|(i, _)| *i != index);
         let info = &self.layout[index];
         Some(AttributeSliceMut {
             data: &mut self.attributes,
