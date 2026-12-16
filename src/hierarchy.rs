@@ -13,7 +13,7 @@ use crate::metadata::{LoadPointsError, Metadata};
 use crate::octree::node::{NodeType, OctreeNode};
 #[cfg(feature = "async")]
 use crate::parse::parse_flat_hierarchy;
-use crate::parse::ParseHierarchyError;
+pub use crate::parse::ParseHierarchyError;
 #[cfg(feature = "async")]
 use crate::utils::ConditionalSendFuture;
 use binrw::prelude::*;

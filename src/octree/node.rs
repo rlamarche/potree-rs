@@ -81,11 +81,6 @@ pub struct OctreeNode {
     pub children_mask: u8,
 }
 
-/// Iterate on the octants without child of a `children_mask`.
-pub fn iter_zero_bits(mask: u8) -> impl Iterator<Item = usize> {
-    (0..8).filter(move |&i| (mask & (1 << i)) == 0)
-}
-
 /// Iterate on the octants with a child of a `children_mask`.
 pub fn iter_one_bits(mask: u8) -> impl Iterator<Item = u8> {
     (0_u8..8).filter(move |&i| (mask & (1 << i)) != 0)

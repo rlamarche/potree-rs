@@ -13,12 +13,9 @@ pub struct BlockingPotreeUrlAsset {
     inner: InnerAsset,
 }
 
-/// Asset used by [`BlockingPotreeUrlAsset`].
-pub enum InnerAsset {
-    /// Read over HTTP.
+enum InnerAsset {
     #[cfg(feature = "blocking_reqwest")]
     Http(BlockingPotreeHttpAsset),
-    /// Read from the filesystem.
     #[cfg(feature = "blocking_fs")]
     Fs(BlockingPotreeFsAsset),
 }
@@ -128,17 +125,9 @@ pub enum BlockingPotreeUrlAssetError {
     #[error("Read error: {0}")]
     Read(String),
 
-    /// `metadata.json` is invalid.
-    #[error("JSON error: {0}")]
-    Json(#[from] serde_json::Error),
-
     /// The URL is invalid.
     #[error("Unable to parse url: {0}")]
     Url(#[from] url::ParseError),
-
-    /// Any other error.
-    #[error("{0}")]
-    Other(String),
 
     /// The URL scheme is not supported, or its feature is disabled.
     #[error("Unsupported scheme: {0}")]

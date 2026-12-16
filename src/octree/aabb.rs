@@ -20,7 +20,7 @@ impl Aabb {
 }
 
 /// Box of the child in octant `index`: bit 0 is the upper half along z, bit 1 along y, bit 2 along x.
-pub fn create_child_aabb(aabb: &Aabb, index: u8) -> Aabb {
+pub(crate) fn create_child_aabb(aabb: &Aabb, index: u8) -> Aabb {
     let mut min = aabb.min;
     let mut max = aabb.max;
     let size = (max - min) * 0.5;

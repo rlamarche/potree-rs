@@ -12,7 +12,7 @@ pub mod url;
 
 use bytes::Bytes;
 
-use crate::utils::ConditionalSendFuture;
+pub use crate::utils::{ConditionalSend, ConditionalSendFuture};
 
 /// Source of the three files of a point cloud: `metadata.json`, `hierarchy.bin` and `octree.bin`.
 ///

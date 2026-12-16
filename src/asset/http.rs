@@ -211,14 +211,6 @@ pub enum PotreeHttpAssetError {
     #[error("EHttp error: {0}")]
     Ehttp(String),
 
-    /// `metadata.json` is invalid.
-    #[error("JSON error: {0}")]
-    Json(#[from] serde_json::Error),
-
-    /// The URL is invalid.
-    #[error("Unable to parse url: {0}")]
-    Url(#[from] url::ParseError),
-
     /// The server ignored the range request, and would send the whole file for each read.
     /// Contains the HTTP status.
     #[error("The server does not support range requests (status {0} instead of 206)")]
@@ -227,10 +219,6 @@ pub enum PotreeHttpAssetError {
     /// Any other error.
     #[error("{0}")]
     Other(String),
-
-    /// The URL scheme is not supported, or its feature is disabled.
-    #[error("Unsupported scheme: {0}")]
-    Unsupported(String),
 }
 
 #[cfg(feature = "ehttp_local")]

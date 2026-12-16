@@ -5,12 +5,9 @@
 
 use bytes::Bytes;
 use futures::executor::block_on;
-use potree::asset::PotreeAsset;
-use potree::hierarchy::{Hierarchy, HierarchyAsync};
-use potree::metadata::{Metadata, Points};
 use potree::octree::aabb::Aabb;
-use potree::octree::node::{NodeType, OctreeNode};
-use potree::point::{AttributeInfo, AttributeType, PointBuffer};
+use potree::point::AttributeInfo;
+use potree::prelude::*;
 use serde_json::{json, Value};
 
 // ---------------------------------------------------------------------------------------------
@@ -324,14 +321,20 @@ fn b05_truncated_brotli_points_return_an_error() {
 
 #[test]
 fn b05_truncated_hierarchy_returns_an_error() {
-    let proxy = OctreeNode {
-        node_type: NodeType::Proxy,
-        ..Default::default()
-    };
-    // the root declares 2 children which are missing from the buffer
-    let buffer = hierarchy_entry(0, 0b11, 0, 1);
+    let mut metadata = metadata_json("DEFAULT", [0.0; 3], 1.0, vec![position()]);
+    metadata["hierarchy"]["firstChunkSize"] = json!(22);
+    let hierarchy = block_on(Hierarchy::load(MemoryAsset {
+        metadata,
+        // the root declares 2 children which are missing from the buffer
+        hierarchy: hierarchy_entry(0, 0b11, 0, 1),
+        octree: vec![],
+    }))
+    .unwrap();
 
-    assert!(potree::parse::parse_flat_hierarchy(&proxy, &buffer).is_err());
+    assert!(matches!(
+        block_on(hierarchy.load_initial_hierarchy()),
+        Err(PotreeHierarchyError::ParseHierarchy(_))
+    ));
 }
 
 /// Inconsistent attribute description: 3 elements declared, but too small to hold them.
@@ -400,7 +403,7 @@ fn b09_file_url_is_percent_decoded() {
     let url = url::Url::from_file_path(&dir).unwrap().to_string();
     assert!(url.contains("%20"));
 
-    let asset = potree::asset::url::PotreeUrlAsset::from_url(&url).unwrap();
+    let asset = PotreeUrlAsset::from_url(&url).unwrap();
 
     assert!(run(Hierarchy::load(asset)).is_ok());
 }
@@ -415,9 +418,8 @@ fn b09_blocking_file_url_is_percent_decoded() {
     let url = url::Url::from_file_path(&dir).unwrap().to_string();
     assert!(url.contains("%20"));
 
-    let asset = potree::blocking::asset::url::BlockingPotreeUrlAsset::from_url(&url).unwrap();
-
-    assert!(Hierarchy::load_blocking(asset).is_ok());
+    // also checks that this constructor is not async
+    assert!(Hierarchy::try_from_url_blocking(&url).is_ok());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -444,7 +446,7 @@ fn serve_without_ranges() -> String {
 #[cfg(any(feature = "reqwest", feature = "ehttp"))]
 #[test]
 fn b10_http_server_ignoring_ranges_is_an_error() {
-    let asset = potree::asset::http::PotreeHttpAsset::from_url(&serve_without_ranges());
+    let asset = PotreeHttpAsset::from_url(&serve_without_ranges());
 
     assert!(run(asset.read_octree(2, 3)).is_err());
 }
@@ -452,8 +454,6 @@ fn b10_http_server_ignoring_ranges_is_an_error() {
 #[cfg(feature = "blocking_reqwest")]
 #[test]
 fn b10_blocking_http_server_ignoring_ranges_is_an_error() {
-    use potree::blocking::asset::{http::BlockingPotreeHttpAsset, BlockingPotreeAsset};
-
     let asset = BlockingPotreeHttpAsset::from_url(&serve_without_ranges());
 
     assert!(asset.read_octree(2, 3).is_err());
@@ -463,7 +463,7 @@ fn b10_blocking_http_server_ignoring_ranges_is_an_error() {
 #[cfg(any(feature = "reqwest", feature = "ehttp"))]
 #[test]
 fn b06_empty_http_range_is_not_requested() {
-    let asset = potree::asset::http::PotreeHttpAsset::from_url("http://127.0.0.1:1");
+    let asset = PotreeHttpAsset::from_url("http://127.0.0.1:1");
 
     assert!(run(asset.read_octree(0, 0)).unwrap().is_empty());
 }
@@ -471,8 +471,6 @@ fn b06_empty_http_range_is_not_requested() {
 #[cfg(feature = "blocking_reqwest")]
 #[test]
 fn b06_empty_blocking_http_range_is_not_requested() {
-    use potree::blocking::asset::{http::BlockingPotreeHttpAsset, BlockingPotreeAsset};
-
     let asset = BlockingPotreeHttpAsset::from_url("http://127.0.0.1:1");
 
     assert!(asset.read_octree(0, 0).unwrap().is_empty());

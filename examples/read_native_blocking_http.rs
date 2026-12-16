@@ -1,7 +1,4 @@
-use potree::{
-    blocking::{asset::http::BlockingPotreeHttpAsset, hierarchy::HierarchySync},
-    prelude::*,
-};
+use potree::prelude::*;
 
 pub fn main() -> Result<(), Box<dyn std::error::Error + 'static>> {
     tracing_subscriber::fmt::init();

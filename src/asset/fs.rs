@@ -114,8 +114,4 @@ pub enum PotreeFsAssetError {
     /// Reading a file failed.
     #[error("IO Error: {0}")]
     Io(#[from] std::io::Error),
-
-    /// `metadata.json` is invalid.
-    #[error("JSON error: {0}")]
-    Json(#[from] serde_json::Error),
 }

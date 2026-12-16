@@ -1,4 +1,4 @@
-use potree::{hierarchy::HierarchyAsync, prelude::*};
+use potree::prelude::*;
 use tracing::info;
 use tracing_subscriber::fmt;
 use tracing_subscriber_wasm::MakeConsoleWriter;

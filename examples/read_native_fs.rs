@@ -1,6 +1,4 @@
-use potree::asset::fs::PotreeFsAsset;
-use potree::hierarchy::HierarchyAsync;
-use potree::octree::node::{iter_one_bits, NodeType};
+use potree::octree::node::iter_one_bits;
 use potree::prelude::*;
 use std::collections::VecDeque;
 

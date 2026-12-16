@@ -13,6 +13,7 @@ Rust parser/loader for the Potree 2 point cloud format (`metadata.json`, `hierar
 - `src/octree/` — `OctreeNode`/`NodeType`, `Aabb`. Tree storage is left to the consumer.
 - `src/asset/` — `PotreeAsset` trait (async range reads); `fs`, `http`, `url` implementations.
 - `src/blocking/` — sync mirror of `asset/` and `hierarchy.rs`.
+- `src/prelude.rs` — main types, traits and assets; add new user-facing ones here.
 - `src/utils.rs` — `ConditionalSend`/`ConditionalSendFuture` (`Send` except on wasm32).
 
 ## Critical invariants

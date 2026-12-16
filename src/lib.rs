@@ -12,7 +12,6 @@
 //!
 #![cfg_attr(feature = "blocking_fs", doc = "```no_run")]
 #![cfg_attr(not(feature = "blocking_fs"), doc = "```ignore")]
-//! use potree::blocking::{asset::fs::BlockingPotreeFsAsset, hierarchy::HierarchySync};
 //! use potree::prelude::*;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -35,7 +34,7 @@
 //!
 #![cfg_attr(any(feature = "reqwest", feature = "ehttp"), doc = "```no_run")]
 #![cfg_attr(not(any(feature = "reqwest", feature = "ehttp")), doc = "```ignore")]
-//! use potree::{hierarchy::HierarchyAsync, octree::node::NodeType, prelude::*};
+//! use potree::prelude::*;
 //!
 //! # async fn run() -> Result<(), Box<dyn std::error::Error>> {
 //! let cloud = Hierarchy::from_http_url("https://potree.org/pointclouds/heidentor/").await?;
@@ -83,7 +82,7 @@
 #![cfg_attr(feature = "async", doc = "```")]
 #![cfg_attr(not(feature = "async"), doc = "```ignore")]
 //! use bytes::Bytes;
-//! use potree::asset::PotreeAsset;
+//! use potree::prelude::*;
 //!
 //! struct InMemory {
 //!     metadata: Bytes,
@@ -133,10 +132,17 @@ pub mod metadata;
 mod morton;
 /// Nodes of the octree.
 pub mod octree;
-/// Low-level parsing of `hierarchy.bin`.
-pub mod parse;
+#[cfg_attr(
+    not(any(
+        feature = "async",
+        feature = "blocking_fs",
+        feature = "blocking_reqwest"
+    )),
+    allow(dead_code)
+)]
+mod parse;
 /// Decoded points and their attributes.
 pub mod point;
 pub mod prelude;
-/// Helpers to write code for both native and WASM.
-pub mod utils;
+#[cfg(feature = "async")]
+mod utils;

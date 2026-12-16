@@ -52,12 +52,12 @@ bytes per point, against 76 today). Raw colors are not exposed yet: they are nor
 
 - **A1. Loading traits.** `HierarchyAsync` and `HierarchySync` have one implementor each, must be
   imported, and clash when both are. Use inherent methods, with a separate `blocking::Hierarchy`.
-- **A2. Constructors.** `*_blocking` constructors are `async fn`. Names are inconsistent
+- **A2. Constructors.** Blocking ones are no longer `async`. Names are still inconsistent
   (`try_from_url`, `from_http_url`, `from_path`, `load`). Use the same set on every type.
 - **A3. `PointCloud` / `slab`.** Done: removed. Tree storage is left to the consumer
   (`bevy_pointcloud` uses `slotmap`).
-- **A4. Public surface.** Hide `parse`, `InnerAsset`, `utils`; delete the unused
-  `octree::point_attributes`. Add `#[non_exhaustive]` to enums and metadata structs.
+- **A4. Public surface.** Done: internals are hidden, unused items and error variants removed, the
+  prelude is complete. Remaining: `#[non_exhaustive]` on enums and metadata structs.
 - **A5. Errors.** Constructors wrap `PotreeHierarchyError` in itself, URL assets turn errors into
   strings, and `reqwest`/`serde_json`/`binrw` types are public. Flatten, keep sources, box them.
 - **A6. Nodes.** `children: [usize; 8]` uses 0 as "none" and its meaning depends on the container.

@@ -60,7 +60,7 @@ impl Hierarchy<BlockingPotreeUrlAsset> {
     ///
     /// The URL is the one of the directory containing `metadata.json`, `hierarchy.bin` and
     /// `octree.bin`. Only the metadata is loaded.
-    pub async fn try_from_url_blocking(
+    pub fn try_from_url_blocking(
         url: &str,
     ) -> Result<Self, <BlockingPotreeUrlAsset as BlockingPotreeAsset>::Error> {
         let asset = BlockingPotreeUrlAsset::from_url(url)?;
@@ -76,7 +76,7 @@ impl Hierarchy<BlockingPotreeHttpAsset> {
     /// The URL is the one of the directory containing `metadata.json`, `hierarchy.bin` and
     /// `octree.bin`. Only the metadata is loaded.
     #[cfg(feature = "blocking_reqwest")]
-    pub async fn from_http_url_blocking(
+    pub fn from_http_url_blocking(
         url: &str,
     ) -> Result<Self, <BlockingPotreeHttpAsset as BlockingPotreeAsset>::Error> {
         let asset = BlockingPotreeHttpAsset::from_url(url);

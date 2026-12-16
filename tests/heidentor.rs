@@ -3,9 +3,7 @@
 //! `cargo test --release --test heidentor --features blocking_fs -- --ignored`.
 #![cfg(feature = "blocking_fs")]
 
-use potree::blocking::asset::fs::BlockingPotreeFsAsset;
-use potree::blocking::hierarchy::HierarchySync;
-use potree::hierarchy::Hierarchy;
+use potree::prelude::*;
 
 #[test]
 #[ignore = "needs the heidentor sample"]

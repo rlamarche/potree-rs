@@ -150,12 +150,8 @@ impl AttributeFormat {
         }
     }
 
-    /// Decode the little-endian element at the start of `bytes`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `bytes` is smaller than the element.
-    pub fn parse(&self, bytes: &[u8]) -> f64 {
+    /// Decode the little-endian element at the start of `bytes`, which must be large enough.
+    fn parse(&self, bytes: &[u8]) -> f64 {
         match self {
             AttributeFormat::Int8 => bytes[0] as i8 as f64,
 
