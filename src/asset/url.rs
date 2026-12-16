@@ -8,18 +8,24 @@ use crate::asset::fs::PotreeFsAsset;
 use crate::asset::http::PotreeHttpAsset;
 use crate::asset::PotreeAsset;
 
+/// Point cloud read over HTTP or from the filesystem, depending on its URL.
 pub struct PotreeUrlAsset {
     inner: InnerAsset,
 }
 
+/// Asset used by [`PotreeUrlAsset`].
 pub enum InnerAsset {
+    /// Read over HTTP.
     #[cfg(any(feature = "reqwest", feature = "ehttp"))]
     Http(PotreeHttpAsset),
+    /// Read from the filesystem.
     #[cfg(feature = "fs")]
     Fs(PotreeFsAsset),
 }
 
 impl PotreeUrlAsset {
+    /// Create an asset from a `http(s)://` or `file://` URL, or from a string without scheme:
+    /// a path if the `fs` feature is enabled, else a relative URL.
     pub fn from_url(url: &str) -> Result<Self, PotreeUrlAssetError> {
         if url.contains("://") {
             let parsed_url = Url::parse(url)?;
@@ -116,20 +122,26 @@ impl PotreeAsset for PotreeUrlAsset {
     }
 }
 
+/// Error returned by [`PotreeUrlAsset`].
 #[derive(Debug, Error)]
 pub enum PotreeUrlAssetError {
+    /// The underlying asset failed to read its data.
     #[error("Read error: {0}")]
     Read(String),
 
+    /// `metadata.json` is invalid.
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 
+    /// The URL is invalid.
     #[error("Unable to parse url: {0}")]
     Url(#[from] url::ParseError),
 
+    /// Any other error.
     #[error("{0}")]
     Other(String),
 
+    /// The URL scheme is not supported, or its feature is disabled.
     #[error("Unsupported scheme: {0}")]
     Unsupported(String),
 }

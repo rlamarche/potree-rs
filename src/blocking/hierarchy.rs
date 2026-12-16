@@ -10,23 +10,44 @@ use binrw::prelude::*;
 use std::collections::VecDeque;
 use tracing::warn;
 
+/// Blocking methods to load the nodes and points of a [`Hierarchy`]. Import this trait to use them.
 pub trait HierarchySync<T: BlockingPotreeAsset> {
+    /// Load the first levels of the octree: the root node first, always before its descendants.
+    ///
+    /// Nodes of type [`NodeType::Proxy`] are the root of a part which is not loaded yet, see
+    /// [`load_hierarchy`](Self::load_hierarchy).
     fn load_initial_hierarchy(&self) -> Result<Vec<OctreeNode>, PotreeHierarchyError>;
 
+    /// Load the next levels of the octree below a [`NodeType::Proxy`] node.
+    ///
+    /// The first returned node replaces `node`, with its definitive type. It has no parent, and the
+    /// indices of the others are relative to the returned list.
+    ///
+    /// Returns [`PotreeHierarchyError::NothingToLoad`] if the node is not a proxy.
     fn load_hierarchy(&self, node: &OctreeNode) -> Result<Vec<OctreeNode>, PotreeHierarchyError>;
 
+    /// Load all the nodes of the octree, the root node first.
+    ///
+    /// This reads the whole `hierarchy.bin`, in as many requests as there are proxies.
     fn load_entire_hierarchy(&self) -> Result<Vec<OctreeNode>, PotreeHierarchyError>;
 
+    /// Load all the nodes below a [`NodeType::Proxy`] node, which becomes the first of the list.
+    ///
+    /// Returns [`PotreeHierarchyError::NothingToLoad`] if the node is not a proxy.
     fn load_entire_hierarchy_from_proxy(
         &self,
         node: OctreeNode,
     ) -> Result<Vec<OctreeNode>, PotreeHierarchyError>;
 
-    // Functions to load points
+    /// Load and decode the points of a node.
+    ///
+    /// Each node only contains its own points: a level of detail is made of a node and all its
+    /// ancestors. Proxies must be replaced first, see [`load_hierarchy`](Self::load_hierarchy).
     fn load_points(&self, node: &OctreeNode) -> Result<Points, PotreeHierarchyError>;
 }
 
 impl<T: BlockingPotreeAsset> Hierarchy<T> {
+    /// Open a point cloud from any [`BlockingPotreeAsset`]. Only the metadata is loaded.
     pub fn load_blocking(asset: T) -> Result<Self, T::Error> {
         let metadata = asset.read_metadata()?;
 
@@ -36,10 +57,9 @@ impl<T: BlockingPotreeAsset> Hierarchy<T> {
 
 impl Hierarchy<BlockingPotreeUrlAsset> {
     /// Load a Potree point cloud from a URL.
-    /// Metadatas, hierarchy and octree are supposed to be accessible relatively to the provided url:
-    ///  - Metadata: `<url>/metadata.json`
-    ///  - Hierarchy: `<url>/hierarchy.bin`
-    ///  - Octree: `<url>/octree.bin`
+    ///
+    /// The URL is the one of the directory containing `metadata.json`, `hierarchy.bin` and
+    /// `octree.bin`. Only the metadata is loaded.
     pub async fn try_from_url_blocking(
         url: &str,
     ) -> Result<Self, <BlockingPotreeUrlAsset as BlockingPotreeAsset>::Error> {
@@ -52,10 +72,9 @@ impl Hierarchy<BlockingPotreeUrlAsset> {
 #[cfg(feature = "blocking_reqwest")]
 impl Hierarchy<BlockingPotreeHttpAsset> {
     /// Load a Potree point cloud from a URL in a blocking way.
-    /// Metadatas, hierarchy and octree are supposed to be accessible relatively to the provided url:
-    ///  - Metadata: `<url>/metadata.json`
-    ///  - Hierarchy: `<url>/hierarchy.bin`
-    ///  - Octree: `<url>/octree.bin`
+    ///
+    /// The URL is the one of the directory containing `metadata.json`, `hierarchy.bin` and
+    /// `octree.bin`. Only the metadata is loaded.
     #[cfg(feature = "blocking_reqwest")]
     pub async fn from_http_url_blocking(
         url: &str,
@@ -177,7 +196,6 @@ impl<T: BlockingPotreeAsset> HierarchySync<T> for Hierarchy<T> {
         Ok(nodes)
     }
 
-    // Functions to load points
     fn load_points(&self, node: &OctreeNode) -> Result<Points, PotreeHierarchyError> {
         if node.byte_size == 0 {
             // some inner nodes are empty, see https://github.com/potree/potree/issues/1125

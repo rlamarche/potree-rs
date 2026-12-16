@@ -8,11 +8,15 @@ use crate::metadata::Metadata;
 use bytes::Bytes;
 use thiserror::Error;
 
+/// Point cloud stored in a directory.
 pub struct BlockingPotreeFsAsset {
     base_path: PathBuf,
 }
 
 impl BlockingPotreeFsAsset {
+    /// Create an asset from the path of the directory.
+    ///
+    /// This does not read any file.
     pub fn from_path(path: impl Into<PathBuf>) -> Self {
         Self {
             base_path: path.into(),
@@ -53,11 +57,14 @@ impl BlockingPotreeAsset for BlockingPotreeFsAsset {
     }
 }
 
+/// Error returned by [`BlockingPotreeFsAsset`].
 #[derive(Debug, Error)]
 pub enum PotreeFsAssetError {
+    /// Reading a file failed.
     #[error("IO Error: {0}")]
     Io(#[from] std::io::Error),
 
+    /// `metadata.json` is invalid.
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 }

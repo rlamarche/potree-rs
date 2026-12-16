@@ -1,19 +1,33 @@
 use std::{borrow::Cow, sync::Arc};
 
+/// Well-known attributes, identified by their name.
 #[derive(Clone, Debug, Copy, Eq, PartialEq)]
 pub enum AttributeType {
+    /// Position (x, y, z).
     Position,
+    /// Color (red, green, blue).
     Rgb,
+    /// Intensity of the pulse return.
     Intensity,
+    /// Number of the return in its pulse.
     ReturnNumber,
+    /// Number of returns of the pulse.
     NumberOfReturns,
+    /// Classification, e.g. ground or vegetation.
     Classification,
+    /// Scan angle.
     ScanAngleRank,
+    /// Identifier of the source of the point.
     PointSourceId,
+    /// Normal (x, y, z).
     Normal,
+    /// Normal, x axis.
     NormalX,
+    /// Normal, y axis.
     NormalY,
+    /// Normal, z axis.
     NormalZ,
+    /// User data, and any attribute with an unknown name.
     UserData,
 }
 
@@ -37,15 +51,20 @@ impl From<&str> for AttributeType {
     }
 }
 
-/// Attribute metadata
+/// Location of an attribute in a point of a [`PointBuffer`].
 #[derive(Clone, Debug)]
 pub struct AttributeInfo {
+    /// Name of the attribute, as in the metadata.
     pub name: String,
+    /// Type of the attribute, deduced from its name.
     pub r#type: AttributeType,
+    /// Index of its first element in a point.
     pub offset: usize,
+    /// Number of elements.
     pub stride: usize,
 }
 
+/// Attributes of a point, in storage order.
 pub type AttributeLayout = Vec<AttributeInfo>;
 
 /// Attributes of a set of points.
@@ -56,15 +75,22 @@ pub type AttributeLayout = Vec<AttributeInfo>;
 /// [`attribute_f64`](Self::attribute_f64) to get the values as stored in the file.
 #[derive(Clone, Debug, Default)]
 pub struct PointBuffer {
+    /// Number of points.
     pub count: usize,
+    /// Number of `f32` values per point.
     pub stride: usize,
-    pub attributes: Vec<f32>, // count * attributes_stride_total
+    /// Interleaved values: `stride` values for the first point, then for the second...
+    ///
+    /// Colors are normalized between 0 and 1.
+    pub attributes: Vec<f32>,
+    /// Location of each attribute in a point.
     pub layout: Arc<AttributeLayout>,
     /// Values of the attributes that don't fit in a f32, by index in the layout.
     exact: Vec<(usize, Vec<f64>)>,
 }
 
 impl PointBuffer {
+    /// Create an empty buffer.
     pub fn new(layout: AttributeLayout) -> Self {
         let stride: usize = layout
             .iter()
@@ -80,6 +106,7 @@ impl PointBuffer {
         }
     }
 
+    /// Create a buffer of `size` points filled with zeros.
     pub fn with_size(size: usize, layout: AttributeLayout) -> Self {
         let stride: usize = layout.iter().map(|a| a.stride).sum();
 
@@ -149,7 +176,7 @@ impl PointBuffer {
         Some(slice.iter().flatten().copied().map(f64::from).collect())
     }
 
-    /// Slice on all attributes, for 1 points
+    /// All the attributes of the nth point.
     pub fn get(&self, i: usize) -> Option<PointSlice<'_>> {
         if i < self.count && self.attributes.len() >= (i + 1) * self.stride {
             Some(PointSlice {
@@ -161,6 +188,7 @@ impl PointBuffer {
         }
     }
 
+    /// Iterate on all points.
     pub fn iter(&self) -> impl Iterator<Item = PointSlice<'_>> {
         self.attributes
             // the stride is 0 when the layout is empty
@@ -201,9 +229,11 @@ impl PointBuffer {
     }
 }
 
-/// Iterator/accessor on attributes
+/// All the attributes of one point.
 pub struct PointSlice<'a> {
+    /// Values of all the attributes.
     pub data: &'a [f32],
+    /// Location of each attribute in `data`.
     pub layout: &'a AttributeLayout,
 }
 
@@ -228,7 +258,7 @@ impl<'a> PointSlice<'a> {
     }
 }
 
-/// Iterator/accessor on attributes
+/// One attribute, for all points.
 pub struct AttributeSlice<'a> {
     data: &'a [f32],
     offset: usize,
@@ -245,13 +275,13 @@ impl<'a> AttributeSlice<'a> {
         &self.data[start..start + self.width]
     }
 
-    /// Iterator on all points
+    /// Iterate on all points.
     pub fn iter(&self) -> impl Iterator<Item = &[f32]> {
         (0..self.count).map(move |i| self.get(i))
     }
 }
 
-/// Iterator/accessor on attributes
+/// One attribute, for all points, with mutable access.
 pub struct AttributeSliceMut<'a> {
     data: &'a mut [f32],
     offset: usize,
@@ -275,6 +305,7 @@ impl<'a> AttributeSliceMut<'a> {
         &mut self.data[start..start + self.width]
     }
 
+    /// Iterate on all points.
     pub fn iter(&self) -> impl Iterator<Item = &[f32]> {
         self.data
             .chunks_exact(self.stride)
@@ -282,6 +313,7 @@ impl<'a> AttributeSliceMut<'a> {
             .map(|chunk| &chunk[self.offset..self.offset + self.width])
     }
 
+    /// Iterate on all points, with mutable access.
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut [f32]> {
         self.data
             .chunks_exact_mut(self.stride)

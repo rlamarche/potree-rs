@@ -25,6 +25,9 @@ use thiserror::Error;
 #[cfg(feature = "async")]
 use tracing::warn;
 
+/// A point cloud opened from an asset `T`: the entry point of this crate.
+///
+/// It only keeps the metadata in memory. Nodes and points are returned to the caller, who stores them.
 #[derive(Clone, Debug)]
 pub struct Hierarchy<T> {
     #[allow(unused)]
@@ -34,6 +37,7 @@ pub struct Hierarchy<T> {
 }
 
 impl<T> Hierarchy<T> {
+    /// Metadata of the point cloud.
     pub fn metadata(&self) -> &Metadata {
         &self.metadata
     }
@@ -42,10 +46,9 @@ impl<T> Hierarchy<T> {
 #[cfg(any(feature = "reqwest", feature = "ehttp", feature = "fs"))]
 impl Hierarchy<PotreeUrlAsset> {
     /// Load a Potree point cloud from a URL.
-    /// Metadatas, hierarchy and octree are supposed to be accessible relatively to the provided url:
-    ///  - Metadata: `<url>/metadata.json`
-    ///  - Hierarchy: `<url>/hierarchy.bin`
-    ///  - Octree: `<url>/octree.bin`
+    ///
+    /// The URL is the one of the directory containing `metadata.json`, `hierarchy.bin` and
+    /// `octree.bin`. Only the metadata is loaded.
     pub async fn try_from_url(url: &str) -> Result<Self, PotreeHierarchyError> {
         let asset =
             PotreeUrlAsset::from_url(url).map_err(|e| PotreeHierarchyError::Read(Box::new(e)))?;
@@ -57,10 +60,9 @@ impl Hierarchy<PotreeUrlAsset> {
 #[cfg(any(feature = "reqwest", feature = "ehttp"))]
 impl Hierarchy<PotreeHttpAsset> {
     /// Load a Potree point cloud from a URL.
-    /// Metadatas, hierarchy and octree are supposed to be accessible relatively to the provided url:
-    ///  - Metadata: `<url>/metadata.json`
-    ///  - Hierarchy: `<url>/hierarchy.bin`
-    ///  - Octree: `<url>/octree.bin`
+    ///
+    /// The URL is the one of the directory containing `metadata.json`, `hierarchy.bin` and
+    /// `octree.bin`. Only the metadata is loaded.
     #[cfg(any(feature = "reqwest", feature = "ehttp"))]
     pub async fn from_http_url(url: &str) -> Result<Self, PotreeHierarchyError> {
         let asset = PotreeHttpAsset::from_url(url);
@@ -72,10 +74,9 @@ impl Hierarchy<PotreeHttpAsset> {
 #[cfg(feature = "fs")]
 impl Hierarchy<PotreeFsAsset> {
     /// Load a Potree point cloud from a path.
-    /// Metadatas, hierarchy and octree are supposed to be accessible relatively to the provided path:
-    ///  - Metadata: `<path>/metadata.json`
-    ///  - Hierarchy: `<path>/hierarchy.bin`
-    ///  - Octree: `<path>/octree.bin`
+    ///
+    /// The path is the one of the directory containing `metadata.json`, `hierarchy.bin` and
+    /// `octree.bin`. Only the metadata is loaded.
     pub async fn from_path(path: impl Into<PathBuf>) -> Result<Self, PotreeHierarchyError> {
         let asset = PotreeFsAsset::from_path(path);
 
@@ -83,27 +84,47 @@ impl Hierarchy<PotreeFsAsset> {
     }
 }
 
+/// Methods to load the nodes and points of a [`Hierarchy`]. Import this trait to use them.
 #[cfg(feature = "async")]
 pub trait HierarchyAsync<T: PotreeAsset> {
+    /// Load the first levels of the octree: the root node first, always before its descendants.
+    ///
+    /// Nodes of type [`NodeType::Proxy`] are the root of a part which is not loaded yet, see
+    /// [`load_hierarchy`](Self::load_hierarchy).
     fn load_initial_hierarchy(
         &self,
     ) -> impl ConditionalSendFuture<Output = Result<Vec<OctreeNode>, PotreeHierarchyError>>;
 
+    /// Load the next levels of the octree below a [`NodeType::Proxy`] node.
+    ///
+    /// The first returned node replaces `node`, with its definitive type. It has no parent, and the
+    /// indices of the others are relative to the returned list.
+    ///
+    /// Returns [`PotreeHierarchyError::NothingToLoad`] if the node is not a proxy.
     fn load_hierarchy(
         &self,
         node: &OctreeNode,
     ) -> impl ConditionalSendFuture<Output = Result<Vec<OctreeNode>, PotreeHierarchyError>>;
 
+    /// Load all the nodes of the octree, the root node first.
+    ///
+    /// This reads the whole `hierarchy.bin`, in as many requests as there are proxies.
     fn load_entire_hierarchy(
         &self,
     ) -> impl ConditionalSendFuture<Output = Result<Vec<OctreeNode>, PotreeHierarchyError>>;
 
+    /// Load all the nodes below a [`NodeType::Proxy`] node, which becomes the first of the list.
+    ///
+    /// Returns [`PotreeHierarchyError::NothingToLoad`] if the node is not a proxy.
     fn load_entire_hierarchy_from_proxy(
         &self,
         node: OctreeNode,
     ) -> impl ConditionalSendFuture<Output = Result<Vec<OctreeNode>, PotreeHierarchyError>>;
 
-    // Functions to load points
+    /// Load and decode the points of a node.
+    ///
+    /// Each node only contains its own points: a level of detail is made of a node and all its
+    /// ancestors. Proxies must be replaced first, see [`load_hierarchy`](Self::load_hierarchy).
     fn load_points(
         &self,
         node: &OctreeNode,
@@ -112,12 +133,7 @@ pub trait HierarchyAsync<T: PotreeAsset> {
 
 #[cfg(feature = "async")]
 impl<T: PotreeAsset> Hierarchy<T> {
-    /// Load a Potree point cloud from a URL.
-    /// Relatives urls works only if the provided client supports it.
-    /// Metadatas, hierarchy and octree are supposed to be accessible relatively to the provided url:
-    ///  - Metadata: `<url>/metadata.json`
-    ///  - Hierarchy: `<url>/hierarchy.bin`
-    ///  - Octree: `<url>/octree.bin`
+    /// Open a point cloud from any [`PotreeAsset`]. Only the metadata is loaded.
     pub async fn load(asset: T) -> Result<Self, PotreeHierarchyError> {
         let buffer = asset
             .read_metadata()
@@ -268,22 +284,29 @@ impl<T: PotreeAsset> HierarchyAsync<T> for Hierarchy<T> {
     }
 }
 
+/// Error returned by an asset.
 pub type ReadError = Box<dyn std::error::Error + Send + Sync + 'static>;
 
+/// Error returned when loading a [`Hierarchy`], its nodes or its points.
 #[derive(Debug, Error)]
 pub enum PotreeHierarchyError {
+    /// `metadata.json` is invalid.
     #[error("parse metadata error: {0}")]
     ParseMetadata(#[from] serde_json::Error),
 
+    /// `hierarchy.bin` is invalid.
     #[error("parse hierarchy error: {0}")]
     ParseHierarchy(#[from] ParseHierarchyError),
 
+    /// The points can't be decoded.
     #[error("load points error: {0}")]
     ParsePoints(#[from] LoadPointsError),
 
+    /// The asset failed to read its data.
     #[error("read error: {0}")]
     Read(#[source] ReadError),
 
+    /// The node is not a proxy: its children are already known.
     #[error("There is nothing to load because node is not a proxy")]
     NothingToLoad,
 }

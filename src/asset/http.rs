@@ -19,6 +19,10 @@ use crate::asset::PotreeAsset;
 /// Status code and body.
 type Response = (u16, Bytes);
 
+/// Point cloud served over HTTP.
+///
+/// The server must support range requests. Uses `reqwest` if its feature is enabled, else `ehttp`.
+/// With `ehttp_local`, requests are sent from the thread which created the asset.
 pub struct PotreeHttpAsset {
     base_url: String,
     #[cfg(feature = "reqwest")]
@@ -36,6 +40,9 @@ struct Request {
 }
 
 impl PotreeHttpAsset {
+    /// Create an asset from the URL of the directory, or of one of its three files.
+    ///
+    /// This does not send any request.
     pub fn from_url(url: &str) -> Self {
         #[cfg(feature = "ehttp_local")]
         let tx_request = {
@@ -191,28 +198,37 @@ impl PotreeHttpAsset {
     }
 }
 
+/// Error returned by [`PotreeHttpAsset`].
 #[derive(Debug, Error)]
 pub enum PotreeHttpAssetError {
+    /// The request failed, or the server returned an error status.
     #[cfg(feature = "reqwest")]
     #[error("Reqwest error: {0}")]
     Reqwest(#[from] reqwest::Error),
 
+    /// The request failed, or the server returned an error status.
     #[cfg(feature = "ehttp")]
     #[error("EHttp error: {0}")]
     Ehttp(String),
 
+    /// `metadata.json` is invalid.
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 
+    /// The URL is invalid.
     #[error("Unable to parse url: {0}")]
     Url(#[from] url::ParseError),
 
+    /// The server ignored the range request, and would send the whole file for each read.
+    /// Contains the HTTP status.
     #[error("The server does not support range requests (status {0} instead of 206)")]
     RangeNotSupported(u16),
 
+    /// Any other error.
     #[error("{0}")]
     Other(String),
 
+    /// The URL scheme is not supported, or its feature is disabled.
     #[error("Unsupported scheme: {0}")]
     Unsupported(String),
 }

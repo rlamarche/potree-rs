@@ -8,18 +8,24 @@ use crate::blocking::asset::fs::BlockingPotreeFsAsset;
 use crate::blocking::asset::http::BlockingPotreeHttpAsset;
 use crate::{blocking::asset::BlockingPotreeAsset, metadata::Metadata};
 
+/// Point cloud read over HTTP or from the filesystem, depending on its URL.
 pub struct BlockingPotreeUrlAsset {
     inner: InnerAsset,
 }
 
+/// Asset used by [`BlockingPotreeUrlAsset`].
 pub enum InnerAsset {
+    /// Read over HTTP.
     #[cfg(feature = "blocking_reqwest")]
     Http(BlockingPotreeHttpAsset),
+    /// Read from the filesystem.
     #[cfg(feature = "blocking_fs")]
     Fs(BlockingPotreeFsAsset),
 }
 
 impl BlockingPotreeUrlAsset {
+    /// Create an asset from a `http(s)://` or `file://` URL, or from a string without scheme:
+    /// a path if the `blocking_fs` feature is enabled, else a relative URL.
     pub fn from_url(url: &str) -> Result<Self, BlockingPotreeUrlAssetError> {
         if url.contains("://") {
             let parsed_url = Url::parse(url)?;
@@ -115,20 +121,26 @@ impl BlockingPotreeAsset for BlockingPotreeUrlAsset {
     }
 }
 
+/// Error returned by [`BlockingPotreeUrlAsset`].
 #[derive(Debug, Error)]
 pub enum BlockingPotreeUrlAssetError {
+    /// The underlying asset failed to read its data.
     #[error("Read error: {0}")]
     Read(String),
 
+    /// `metadata.json` is invalid.
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 
+    /// The URL is invalid.
     #[error("Unable to parse url: {0}")]
     Url(#[from] url::ParseError),
 
+    /// Any other error.
     #[error("{0}")]
     Other(String),
 
+    /// The URL scheme is not supported, or its feature is disabled.
     #[error("Unsupported scheme: {0}")]
     Unsupported(String),
 }

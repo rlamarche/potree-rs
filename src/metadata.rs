@@ -9,83 +9,131 @@ use thiserror::Error;
 
 const GRID_SIZE: usize = 32;
 
+/// Points of a node.
 #[derive(Clone, Debug, Default)]
 pub struct Points {
+    /// Attributes of the points.
     pub buffer: PointBuffer,
+    /// Average number of points per occupied cell, when the node is divided in 32x32x32 cells.
+    ///
+    /// Useful to adapt the size of the points when rendering.
     pub density: u32,
 }
 
+/// Error returned when decoding points.
 #[derive(Error, Debug)]
 pub enum LoadPointsError {
+    /// The encoding is neither `DEFAULT` nor `BROTLI`.
     #[error("Encoding not implemented: {0}")]
     EncodingUnimplemented(String),
 
+    /// There is less data than needed for the number of points.
     #[error("Truncated points data: expected at least {expected} bytes, got {actual}")]
-    Truncated { expected: usize, actual: usize },
+    Truncated {
+        /// Minimum number of bytes.
+        expected: usize,
+        /// Number of bytes available.
+        actual: usize,
+    },
 
+    /// The size, type or range of an attribute is inconsistent. Contains its name.
     #[error("Invalid or unsupported description of attribute {0}")]
     InvalidAttribute(String),
 
+    /// Decompression failed.
     #[error("IO Error: {0}")]
     Io(#[from] std::io::Error),
 }
 
+/// Content of `metadata.json`.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Metadata {
+    /// Version of the format.
     pub version: String,
+    /// Name of the point cloud.
     pub name: String,
+    /// Description of the point cloud, often empty.
     pub description: String,
+    /// Total number of points.
     pub points: u64,
+    /// Coordinate reference system, empty if unknown.
     pub projection: String,
+    /// Description of `hierarchy.bin`.
     pub hierarchy: HierarchyMetadata,
+    /// Origin of the positions.
+    ///
     /// Stored as f64: georeferenced clouds (e.g. UTM coordinates ~10^5 m) lose
     /// decimeter-level precision in f32.
     pub offset: [f64; 3],
+    /// Size of a quantization step. Positions are stored as integers: `integer * scale + offset`.
     pub scale: [f64; 3],
+    /// Spacing between points at the root node. It is halved at each level.
     pub spacing: f32,
+    /// Cubic bounding box of the root node.
     pub bounding_box: BoundingBox,
+    /// Encoding of the points: `DEFAULT` (uncompressed) or `BROTLI`.
     pub encoding: String,
+    /// Attributes of the points, in storage order.
     pub attributes: Vec<AttributeMetadata>,
 }
 
+/// Description of `hierarchy.bin`.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct HierarchyMetadata {
+    /// Size in bytes of the first chunk, which contains the root node.
     pub first_chunk_size: u64,
+    /// Number of octree levels per chunk.
     pub step_size: u16,
+    /// Depth of the octree.
     pub depth: u16,
 }
 
+/// Axis-aligned bounding box, in `f64`.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct BoundingBox {
+    /// Lowest corner.
     pub min: [f64; 3],
+    /// Highest corner.
     pub max: [f64; 3],
 }
 
+/// Type of an attribute element in the file.
 #[derive(Deserialize, Clone, Debug)]
 pub enum AttributeFormat {
+    /// Signed 8 bits integer.
     #[serde(rename = "int8")]
     Int8,
+    /// Signed 16 bits integer.
     #[serde(rename = "int16")]
     Int16,
+    /// Signed 32 bits integer.
     #[serde(rename = "int32")]
     Int32,
+    /// Signed 64 bits integer.
     #[serde(rename = "int64")]
     Int64,
+    /// Unsigned 8 bits integer.
     #[serde(rename = "uint8")]
     UInt8,
+    /// Unsigned 16 bits integer.
     #[serde(rename = "uint16")]
     UInt16,
+    /// Unsigned 32 bits integer.
     #[serde(rename = "uint32")]
     UInt32,
+    /// Unsigned 64 bits integer.
     #[serde(rename = "uint64")]
     UInt64,
+    /// 32 bits floating point number.
     #[serde(rename = "float")]
     Float,
+    /// 64 bits floating point number.
     #[serde(rename = "double")]
     Double,
+    /// Unknown type, decoded as 0.
     #[serde(rename = "undefined")]
     Undefined,
 }
@@ -102,6 +150,11 @@ impl AttributeFormat {
         }
     }
 
+    /// Decode the little-endian element at the start of `bytes`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `bytes` is smaller than the element.
     pub fn parse(&self, bytes: &[u8]) -> f64 {
         match self {
             AttributeFormat::Int8 => bytes[0] as i8 as f64,
@@ -147,19 +200,25 @@ impl AttributeFormat {
     }
 }
 
+/// Description of an attribute.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct AttributeMetadata {
+    /// Name of the attribute, e.g. `position`, `rgb` or `gps-time`.
     pub name: String,
+    /// Description of the attribute, often empty.
     pub description: String,
-    /// usually contains total size of a point attribute (`num_elements * element_size`)
+    /// Size in bytes of the attribute for one point (`num_elements * element_size`).
     pub size: u16,
-    /// number of elements in the attribute
+    /// Number of elements, e.g. 3 for a position.
     pub num_elements: u16,
-    /// contains a single element size
+    /// Size in bytes of one element.
     pub element_size: u16,
+    /// Type of each element.
     pub r#type: AttributeFormat,
+    /// Minimum value of each element in the point cloud.
     pub min: Vec<f64>,
+    /// Maximum value of each element in the point cloud.
     pub max: Vec<f64>,
 }
 
@@ -250,6 +309,10 @@ impl Metadata {
         }
     }
 
+    /// Decode the points of a node from its bytes in `octree.bin`.
+    ///
+    /// Prefer `Hierarchy::load_points`, which also reads them. `bounding_box` is the one of the node, only
+    /// used to compute the density.
     pub fn load_points(
         &self,
         num_points: u32,

@@ -9,11 +9,18 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::asset::PotreeAsset;
 
+/// Point cloud stored in a directory.
+///
+/// Files are read with `tokio` if its feature is enabled (a runtime is then required). Otherwise
+/// reads block the current thread.
 pub struct PotreeFsAsset {
     base_path: PathBuf,
 }
 
 impl PotreeFsAsset {
+    /// Create an asset from the path of the directory.
+    ///
+    /// This does not read any file.
     pub fn from_path(path: impl Into<PathBuf>) -> Self {
         Self {
             base_path: path.into(),
@@ -101,11 +108,14 @@ impl PotreeAsset for PotreeFsAsset {
     }
 }
 
+/// Error returned by [`PotreeFsAsset`].
 #[derive(Debug, Error)]
 pub enum PotreeFsAssetError {
+    /// Reading a file failed.
     #[error("IO Error: {0}")]
     Io(#[from] std::io::Error),
 
+    /// `metadata.json` is invalid.
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 }

@@ -1,3 +1,5 @@
+//! Common types: `use potree::prelude::*;`
+
 pub use crate::hierarchy::Hierarchy;
 
 // Error types
