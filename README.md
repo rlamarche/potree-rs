@@ -6,7 +6,6 @@ Features / Roadmap:
 - [x] Load (asynchronously) and parse hierarchy (lazy & entire) from filesystem or http
 - [x] Native & WASM compatibility
 - [x] WASM Multithread compatibility (using SharedArrayBuffer and specific http headers)
-- [x] Provide a simple slab implementation to load points progressively
 - [x] Customizable datasource (through `PotreeAsset` trait)
 - [x] Blocking API (through `BlockingPotreeAsset` trait)
 - [x] Brotli encoding support
@@ -45,17 +44,6 @@ This example loads points from local filesystem:
 
 ```bash
 cargo run --features="fs tokio_dev" --example read_native_fs
-```
-
-### Load points from local filesystem using a slab structure:
-
-This example loads point cloud structure from local filesystem and store it in a slab data structure.
-
-Then, it loads the root node points.
-
-
-```bash
-cargo run --features="fs tokio_dev slab" --example read_native_slab
 ```
 
 ### Load points from local filesystem in a blocking way (no async deps)

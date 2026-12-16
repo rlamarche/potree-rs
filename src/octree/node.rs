@@ -55,10 +55,7 @@ pub struct OctreeNode {
     pub hierarchy_byte_offset: u64,
     pub hierarchy_byte_size: u64,
 
-    // The node's id if known. None means not yet stored.
-    pub id: Option<usize>,
-
-    // The node's parent id. None means it's the root node.
+    // The parent's index in the returned hierarchy. None means it's the root node.
     pub parent: Option<usize>,
 
     // Preallocated children array

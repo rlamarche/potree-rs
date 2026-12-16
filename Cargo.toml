@@ -5,15 +5,11 @@ edition = "2024"
 
 [[example]]
 name = "read_wasm"
-required-features = ["wasm", "slab"]
+required-features = ["wasm"]
 
 [[example]]
 name = "read_wasm_worker"
-required-features = ["wasm_worker", "slab"]
-
-[[example]]
-name = "read_native_slab"
-required-features = ["fs", "tokio_dev", "slab"]
+required-features = ["wasm_worker"]
 
 [[example]]
 name = "read_native_fs"
@@ -51,7 +47,6 @@ binrw = "0.15.0"
 glam = "0.33"
 wasm-bindgen = { version = "=0.2.106", optional = true }
 wasm-bindgen-futures = { version = "=0.4.56", optional = true }
-slab = { version = "0.4", optional = true }
 url = { version = "2.5" }
 brotli-decompressor = "5.0"
 byteorder = "1.5.0"
@@ -75,7 +70,6 @@ wasm = ["ehttp", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
 wasm_worker = ["ehttp_local", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
 ehttp = ["async", "dep:ehttp"]
 ehttp_local = ["ehttp", "wasm", "dep:wasm-bindgen-futures"]
-slab = ["dep:slab"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.3.3", features = ["wasm_js"] }
