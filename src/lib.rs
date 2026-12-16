@@ -149,3 +149,8 @@ pub mod point;
 pub mod prelude;
 #[cfg(feature = "async")]
 mod utils;
+
+// compile the README example
+#[cfg(all(doctest, feature = "blocking_fs"))]
+#[doc = include_str!("../README.md")]
+struct Readme;

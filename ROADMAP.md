@@ -80,7 +80,7 @@ bytes per point, against 76 today). Raw colors are not exposed yet: they are nor
   `heidentor` sample decodes correctly (`tests/heidentor.rs`, run on demand) but is BROTLI only, not
   georeferenced, and has no `gps-time` or normals: it does not exercise B01-B04. A second sample
   (`DEFAULT`, UTM, `gps-time`) is needed.
-- **R5.** README: quick start, feature table. Changelog.
+- **R5.** README done. Remaining: changelog.
 - **R6.** `cargo publish --dry-run`, tag, publish, move `bevy_pointcloud` to the crates.io version.
 
 The name `potree` was free on crates.io on 2026-12-16. Cargo treats every 0.0.x release as breaking,
