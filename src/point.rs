@@ -86,7 +86,8 @@ pub struct PointBuffer {
     /// Location of each attribute in a point.
     pub layout: Arc<AttributeLayout>,
     /// Values of the attributes that don't fit in a f32, by index in the layout.
-    f64_values: Vec<(usize, Vec<f64>)>,
+    /// `None` if they were not kept, see `Hierarchy::with_f64_values`.
+    f64_values: Vec<(usize, Option<Vec<f64>>)>,
 }
 
 impl PointBuffer {
@@ -139,18 +140,21 @@ impl PointBuffer {
         for (index, values) in &mut self.f64_values {
             let info = &self.layout[*index];
             let attribute = &attrs[info.offset..info.offset + info.stride];
-            values.extend(attribute.iter().copied().map(f64::from));
+            if let Some(values) = values {
+                values.extend(attribute.iter().copied().map(f64::from));
+            }
         }
     }
 
-    pub(crate) fn set_f64_values(&mut self, index: usize, values: Vec<f64>) {
+    pub(crate) fn set_f64_values(&mut self, index: usize, values: Option<Vec<f64>>) {
         self.f64_values.retain(|(i, _)| *i != index);
         self.f64_values.push((index, values));
     }
 
     /// Absolute positions of all points, without precision loss.
     ///
-    /// Returns `None` if there is no position, or if the buffer was not loaded from a point cloud.
+    /// Returns `None` if there is no position, if the buffer was not loaded from a point cloud, or if
+    /// [`with_f64_values`](crate::hierarchy::Hierarchy::with_f64_values) is disabled.
     pub fn positions(&self) -> Option<&[[f64; 3]]> {
         let index = self
             .layout
@@ -158,18 +162,21 @@ impl PointBuffer {
             .position(|a| a.r#type == AttributeType::Position && a.stride == 3)?;
         let (_, values) = self.f64_values.iter().find(|(i, _)| *i == index)?;
 
-        Some(values.as_chunks().0)
+        Some(values.as_ref()?.as_chunks().0)
     }
 
     /// Values of 1 attribute for all points, as stored in the file (positions are absolute).
     ///
     /// The elements of each point are contiguous. Only 64 bits integers above 2^53 are rounded.
     /// Colors are the exception: they are normalized, as in the `f32` buffer.
+    ///
+    /// Returns `None` if there is no such attribute, or if `f32` can't represent its values and
+    /// [`with_f64_values`](crate::hierarchy::Hierarchy::with_f64_values) is disabled.
     pub fn attribute_f64(&self, name: &str) -> Option<Cow<'_, [f64]>> {
         let index = self.layout.iter().position(|a| a.name == name)?;
 
         if let Some((_, values)) = self.f64_values.iter().find(|(i, _)| *i == index) {
-            return Some(values.into());
+            return values.as_ref().map(Cow::from);
         }
 
         let slice = self.attribute_slice(name)?;
@@ -217,7 +224,8 @@ impl PointBuffer {
     /// The `f64` values of this attribute are dropped, as they would no longer match.
     pub fn attribute_slice_mut(&mut self, name: &str) -> Option<AttributeSliceMut<'_>> {
         let index = self.layout.iter().position(|a| a.name == name)?;
-        self.f64_values.retain(|(i, _)| *i != index);
+        self.f64_values
+            .retain(|(i, values)| *i != index || values.is_none());
         let info = &self.layout[index];
         Some(AttributeSliceMut {
             data: &mut self.attributes,

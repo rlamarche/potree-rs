@@ -227,6 +227,20 @@ impl AttributeMetadata {
         AttributeType::from(self.name.as_str()) == AttributeType::Rgb
     }
 
+    /// Whether `f32` can't represent all the values of this attribute.
+    fn is_lossy(&self) -> bool {
+        self.is_position()
+            || !self.is_rgb()
+                && matches!(
+                    self.r#type,
+                    AttributeFormat::Int32
+                        | AttributeFormat::UInt32
+                        | AttributeFormat::Int64
+                        | AttributeFormat::UInt64
+                        | AttributeFormat::Double
+                )
+    }
+
     /// Check everything the decoders rely on to index into a point.
     fn validate(&self) -> Result<(), LoadPointsError> {
         let num_elements = self.num_elements as usize;
@@ -252,21 +266,13 @@ impl AttributeMetadata {
 
     /// Decode one point of a generic attribute.
     /// Like Potree, 64 bits types are normalized in `[min, max]` to fit in a f32.
-    /// The original value is added to `f64_values` when it may not fit in a f32.
-    fn decode(&self, bytes: &[u8], output: &mut [f32], f64_values: &mut Vec<f64>) {
+    /// The original values are added to `f64_values`, if any.
+    fn decode(&self, bytes: &[u8], output: &mut [f32], mut f64_values: Option<&mut Vec<f64>>) {
         let element_size = self.element_size as usize;
-        let is_lossy = matches!(
-            self.r#type,
-            AttributeFormat::Int32
-                | AttributeFormat::UInt32
-                | AttributeFormat::Int64
-                | AttributeFormat::UInt64
-                | AttributeFormat::Double
-        );
 
         for (i, output) in output.iter_mut().enumerate() {
             let value = self.r#type.parse(&bytes[i * element_size..]);
-            if is_lossy {
+            if let Some(f64_values) = &mut f64_values {
                 f64_values.push(value);
             }
 
@@ -315,7 +321,7 @@ impl Metadata {
         bounding_box: &Aabb,
         buffer: &[u8],
     ) -> Result<Points, LoadPointsError> {
-        self.decode_points(num_points, &bounding_box.into(), buffer)
+        self.decode_points(num_points, &bounding_box.into(), buffer, true)
     }
 
     /// Bounding box of a node in `f64`, computed from the one of the point cloud.
@@ -353,12 +359,17 @@ impl Metadata {
         num_points: u32,
         bounding_box: &BoundingBox,
         buffer: &[u8],
+        keep_f64_values: bool,
     ) -> Result<Points, LoadPointsError> {
         if num_points == 0 {
-            return Ok(Points {
-                buffer: PointBuffer::new(self.create_attribute_layout()),
-                density: 0,
-            });
+            let mut buffer = PointBuffer::new(self.create_attribute_layout());
+            for (index, attribute) in self.attributes.iter().enumerate() {
+                if attribute.is_lossy() {
+                    buffer.set_f64_values(index, keep_f64_values.then(Vec::new));
+                }
+            }
+
+            return Ok(Points { buffer, density: 0 });
         }
 
         for attribute in &self.attributes {
@@ -366,8 +377,12 @@ impl Metadata {
         }
 
         let points = match self.encoding.as_str() {
-            "BROTLI" => self.parse_points_brotli(num_points, bounding_box, buffer)?,
-            "DEFAULT" => self.parse_points_default(num_points, bounding_box, buffer)?,
+            "BROTLI" => {
+                self.parse_points_brotli(num_points, bounding_box, buffer, keep_f64_values)?
+            }
+            "DEFAULT" => {
+                self.parse_points_default(num_points, bounding_box, buffer, keep_f64_values)?
+            }
             _ => {
                 return Err(LoadPointsError::EncodingUnimplemented(
                     self.encoding.clone(),
@@ -383,6 +398,7 @@ impl Metadata {
         num_points: u32,
         bounding_box: &BoundingBox,
         buffer: &[u8],
+        keep_f64_values: bool,
     ) -> Result<Points, LoadPointsError> {
         let num_points_usize = num_points as usize;
 
@@ -409,8 +425,10 @@ impl Metadata {
 
             let element_size = point_attribute.element_size as usize;
 
-            // values that f32 can't represent exactly
-            let mut f64_values: Vec<f64> = Vec::new();
+            let is_lossy = point_attribute.is_lossy();
+            let mut f64_values = (is_lossy && keep_f64_values).then(|| {
+                Vec::with_capacity(num_points_usize * point_attribute.num_elements as usize)
+            });
 
             match point_attribute.name.as_str() {
                 "POSITION_CARTESIAN" | "position" => {
@@ -430,7 +448,9 @@ impl Metadata {
 
                         for (i, value) in position.into_iter().enumerate() {
                             attribute[i] = value as f32;
-                            f64_values.push(value);
+                        }
+                        if let Some(f64_values) = &mut f64_values {
+                            f64_values.extend(position);
                         }
                     }
                 }
@@ -456,12 +476,12 @@ impl Metadata {
                         let bytes = &buffer[(point_offset + attribute_offset)
                             ..(point_offset + attribute_offset + attribute_size)];
 
-                        point_attribute.decode(bytes, attribute, &mut f64_values);
+                        point_attribute.decode(bytes, attribute, f64_values.as_mut());
                     }
                 }
             }
 
-            if !f64_values.is_empty() {
+            if is_lossy {
                 point_buffer.set_f64_values(index, f64_values);
             }
 
@@ -479,6 +499,7 @@ impl Metadata {
         num_points: u32,
         bounding_box: &BoundingBox,
         buffer: &[u8],
+        keep_f64_values: bool,
     ) -> Result<Points, LoadPointsError> {
         let num_points_usize = num_points as usize;
         let mut cursor = Cursor::new(buffer);
@@ -515,8 +536,10 @@ impl Metadata {
                 continue;
             };
 
-            // values that f32 can't represent exactly
-            let mut f64_values: Vec<f64> = Vec::new();
+            let is_lossy = point_attribute.is_lossy();
+            let mut f64_values = (is_lossy && keep_f64_values).then(|| {
+                Vec::with_capacity(num_points_usize * point_attribute.num_elements as usize)
+            });
 
             match point_attribute.name.as_str() {
                 "POSITION_CARTESIAN" | "position" => {
@@ -533,7 +556,9 @@ impl Metadata {
 
                         for (i, value) in position.into_iter().enumerate() {
                             attribute[i] = value as f32;
-                            f64_values.push(value);
+                        }
+                        if let Some(f64_values) = &mut f64_values {
+                            f64_values.extend(position);
                         }
 
                         byte_offset += 16;
@@ -556,14 +581,14 @@ impl Metadata {
                         let bytes = &decompressed_buffer
                             [byte_offset..byte_offset + point_attribute.size as usize];
 
-                        point_attribute.decode(bytes, attribute, &mut f64_values);
+                        point_attribute.decode(bytes, attribute, f64_values.as_mut());
 
                         byte_offset += attribute_size;
                     }
                 }
             }
 
-            if !f64_values.is_empty() {
+            if is_lossy {
                 point_buffer.set_f64_values(index, f64_values);
             }
         }

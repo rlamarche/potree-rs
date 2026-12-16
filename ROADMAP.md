@@ -32,6 +32,7 @@ Reproduced in `tests/known_issues.rs`.
 | B12 | Not a bug | Normals are named `normal x/y/z` in practice; `NormalX/Y/Z` was never observed |
 | B13 | Removed | `PointCloud::from_url` ambiguous (`slab`) |
 | B14 | Fixed | Wrong density for deep georeferenced nodes, whose box collapses in `f32` |
+| B15 | Fixed | `positions()` returned `None` for an empty node |
 
 ## Data model
 
@@ -43,6 +44,7 @@ library. Done without breaking the API:
 - The interleaved `f32` buffer stays, as a rendering convenience.
 
 Cost: 24 more bytes per point for positions, 8 per element for 32-bit integers and 64-bit types.
+Opt out with `Hierarchy::with_f64_values(false)`.
 
 To decide before 0.1.0: keep both, or store each attribute once in its native type (`heidentor`: 27
 bytes per point, against 76 today). Raw colors are not exposed yet: they are normalized, 255 maps to
@@ -86,5 +88,7 @@ so 0.0.1 does not freeze the API; 0.1.0 is the first version where compatibility
 
 ## Later
 
+- More decoding options, e.g. choose which attributes to decode (`bevy_pointcloud` only needs
+  positions, colors, classification and normals).
 - Share the async and blocking hierarchy logic instead of mirroring it.
 - Merge adjacent range requests; reuse file handles; benchmark decoding.

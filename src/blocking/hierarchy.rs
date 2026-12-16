@@ -51,7 +51,11 @@ impl<T: BlockingPotreeAsset> Hierarchy<T> {
     pub fn load_blocking(asset: T) -> Result<Self, T::Error> {
         let metadata = asset.read_metadata()?;
 
-        Ok(Self { metadata, asset })
+        Ok(Self {
+            metadata,
+            asset,
+            keep_f64_values: true,
+        })
     }
 }
 
@@ -199,7 +203,12 @@ impl<T: BlockingPotreeAsset> HierarchySync<T> for Hierarchy<T> {
     fn load_points(&self, node: &OctreeNode) -> Result<Points, PotreeHierarchyError> {
         if node.byte_size == 0 {
             // some inner nodes are empty, see https://github.com/potree/potree/issues/1125
-            return Ok(self.metadata.load_points(0, &node.bounding_box, &[])?);
+            return Ok(self.metadata.decode_points(
+                0,
+                &self.metadata.node_bounding_box(node),
+                &[],
+                self.keep_f64_values,
+            )?);
         }
 
         let buffer = self
@@ -211,6 +220,7 @@ impl<T: BlockingPotreeAsset> HierarchySync<T> for Hierarchy<T> {
             node.num_points,
             &self.metadata.node_bounding_box(node),
             &buffer,
+            self.keep_f64_values,
         )?;
 
         Ok(points)

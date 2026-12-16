@@ -244,6 +244,16 @@ fn b03_lossy_attributes_are_available_in_f64() {
     assert_eq!(*points.attribute_f64("id").unwrap(), [7.0, 1.0]);
 }
 
+/// An empty node has no point, which is not the same as having no `f64` positions.
+#[test]
+fn b15_empty_node_has_empty_f64_positions() {
+    let metadata = metadata_json("DEFAULT", [0.0; 3], 1.0, vec![position()]);
+
+    let points = decode(metadata, 0, &[]);
+
+    assert_eq!(points.buffer.positions().map(<[_]>::len), Some(0));
+}
+
 /// Positions are declared `int32`, Potree reads them with `getInt32`.
 #[test]
 fn b04_default_positions_are_signed() {

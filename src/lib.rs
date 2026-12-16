@@ -61,6 +61,9 @@
 //! - the interleaved `f32` values are convenient for rendering, but too coarse for georeferenced
 //!   clouds: at 5,000 km from the origin, two consecutive `f32` are 50 cm apart.
 //!
+//! If the `f32` values are enough, save memory with
+//! [`with_f64_values(false)`](hierarchy::Hierarchy::with_f64_values).
+//!
 //! # Features
 //!
 //! | Feature | Enables |

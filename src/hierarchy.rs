@@ -34,12 +34,27 @@ pub struct Hierarchy<T> {
     pub(crate) metadata: Metadata,
     #[allow(unused)]
     pub(crate) asset: T,
+    #[allow(unused)]
+    pub(crate) keep_f64_values: bool,
 }
 
 impl<T> Hierarchy<T> {
     /// Metadata of the point cloud.
     pub fn metadata(&self) -> &Metadata {
         &self.metadata
+    }
+
+    /// Choose whether to keep the attributes that `f32` can't represent in `f64` too. Enabled by
+    /// default.
+    ///
+    /// Disable it to save memory when the `f32` values are enough: 24 bytes per point for positions,
+    /// and 8 bytes per element for 32 bits integers and 64 bits types.
+    /// [`PointBuffer::positions`](crate::point::PointBuffer::positions) then returns `None`, as well
+    /// as [`PointBuffer::attribute_f64`](crate::point::PointBuffer::attribute_f64) for these
+    /// attributes.
+    pub fn with_f64_values(mut self, enabled: bool) -> Self {
+        self.keep_f64_values = enabled;
+        self
     }
 }
 
@@ -142,7 +157,11 @@ impl<T: PotreeAsset> Hierarchy<T> {
 
         let metadata = serde_json::from_slice(&buffer)?;
 
-        Ok(Self { metadata, asset })
+        Ok(Self {
+            metadata,
+            asset,
+            keep_f64_values: true,
+        })
     }
 }
 
@@ -265,7 +284,12 @@ impl<T: PotreeAsset> HierarchyAsync<T> for Hierarchy<T> {
     async fn load_points(&self, node: &OctreeNode) -> Result<Points, PotreeHierarchyError> {
         if node.byte_size == 0 {
             // some inner nodes are empty, see https://github.com/potree/potree/issues/1125
-            return Ok(self.metadata.load_points(0, &node.bounding_box, &[])?);
+            return Ok(self.metadata.decode_points(
+                0,
+                &self.metadata.node_bounding_box(node),
+                &[],
+                self.keep_f64_values,
+            )?);
         }
 
         let buffer = self
@@ -278,6 +302,7 @@ impl<T: PotreeAsset> HierarchyAsync<T> for Hierarchy<T> {
             node.num_points,
             &self.metadata.node_bounding_box(node),
             &buffer,
+            self.keep_f64_values,
         )?;
 
         Ok(points)
