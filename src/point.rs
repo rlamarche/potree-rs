@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 #[derive(Clone, Debug, Copy, Eq, PartialEq)]
 pub enum AttributeType {
@@ -29,9 +29,9 @@ impl From<&str> for AttributeType {
             "scan angle rank" => Self::ScanAngleRank,
             "point source id" => Self::PointSourceId,
             "normal" => Self::Normal,
-            "normal x" => Self::NormalX,
-            "normal y" => Self::NormalY,
-            "normal z" => Self::NormalZ,
+            "normal x" | "NormalX" => Self::NormalX,
+            "normal y" | "NormalY" => Self::NormalY,
+            "normal z" | "NormalZ" => Self::NormalZ,
             _ => Self::UserData,
         }
     }
@@ -48,12 +48,20 @@ pub struct AttributeInfo {
 
 pub type AttributeLayout = Vec<AttributeInfo>;
 
+/// Attributes of a set of points.
+///
+/// Every attribute is available in `f32`, interleaved and ready for rendering. This loses
+/// precision for positions of georeferenced clouds, 32 bits integers and 64 bits types (which are
+/// normalized in their `[min, max]` range). Use [`positions`](Self::positions) and
+/// [`attribute_f64`](Self::attribute_f64) to get the values as stored in the file.
 #[derive(Clone, Debug, Default)]
 pub struct PointBuffer {
     pub count: usize,
     pub stride: usize,
     pub attributes: Vec<f32>, // count * attributes_stride_total
     pub layout: Arc<AttributeLayout>,
+    /// Values of the attributes that don't fit in a f32, by index in the layout.
+    exact: Vec<(usize, Vec<f64>)>,
 }
 
 impl PointBuffer {
@@ -68,6 +76,7 @@ impl PointBuffer {
             stride,
             attributes: Vec::new(),
             layout: layout.into(),
+            exact: Vec::new(),
         }
     }
 
@@ -79,6 +88,7 @@ impl PointBuffer {
             stride,
             attributes: vec![0.0; stride * size],
             layout: layout.into(),
+            exact: Vec::new(),
         }
     }
 
@@ -97,11 +107,51 @@ impl PointBuffer {
             self.stride
         );
         self.attributes.extend_from_slice(attrs);
+        self.count += 1;
+
+        for (index, values) in &mut self.exact {
+            let info = &self.layout[*index];
+            let attribute = &attrs[info.offset..info.offset + info.stride];
+            values.extend(attribute.iter().copied().map(f64::from));
+        }
+    }
+
+    pub(crate) fn set_exact(&mut self, index: usize, values: Vec<f64>) {
+        self.exact.retain(|(i, _)| *i != index);
+        self.exact.push((index, values));
+    }
+
+    /// Absolute positions of all points, without precision loss.
+    ///
+    /// Returns `None` if there is no position, or if the buffer was not loaded from a point cloud.
+    pub fn positions(&self) -> Option<&[[f64; 3]]> {
+        let index = self
+            .layout
+            .iter()
+            .position(|a| a.r#type == AttributeType::Position && a.stride == 3)?;
+        let (_, values) = self.exact.iter().find(|(i, _)| *i == index)?;
+
+        Some(values.as_chunks().0)
+    }
+
+    /// Values of 1 attribute for all points, as stored in the file (positions are absolute).
+    ///
+    /// The elements of each point are contiguous. Only 64 bits integers above 2^53 are rounded.
+    /// Colors are the exception: they are normalized, as in the `f32` buffer.
+    pub fn attribute_f64(&self, name: &str) -> Option<Cow<'_, [f64]>> {
+        let index = self.layout.iter().position(|a| a.name == name)?;
+
+        if let Some((_, values)) = self.exact.iter().find(|(i, _)| *i == index) {
+            return Some(values.into());
+        }
+
+        let slice = self.attribute_slice(name)?;
+        Some(slice.iter().flatten().copied().map(f64::from).collect())
     }
 
     /// Slice on all attributes, for 1 points
     pub fn get(&self, i: usize) -> Option<PointSlice<'_>> {
-        if self.attributes.len() >= (i + 1) * self.stride {
+        if i < self.count && self.attributes.len() >= (i + 1) * self.stride {
             Some(PointSlice {
                 data: &self.attributes[i * self.stride..(i + 1) * self.stride],
                 layout: &self.layout,
@@ -113,7 +163,8 @@ impl PointBuffer {
 
     pub fn iter(&self) -> impl Iterator<Item = PointSlice<'_>> {
         self.attributes
-            .chunks_exact(self.stride)
+            // the stride is 0 when the layout is empty
+            .chunks_exact(self.stride.max(1))
             .take(self.count)
             .map(|chunk| PointSlice {
                 data: chunk,
@@ -133,9 +184,13 @@ impl PointBuffer {
         })
     }
 
-    /// Slice on 1 attribute, for all points, with mutable access
+    /// Slice on 1 attribute, for all points, with mutable access.
+    ///
+    /// The `f64` values of this attribute are dropped, as they would no longer match.
     pub fn attribute_slice_mut(&mut self, name: &str) -> Option<AttributeSliceMut<'_>> {
-        let info = self.layout.iter().find(|a| a.name == name)?;
+        let index = self.layout.iter().position(|a| a.name == name)?;
+        self.exact.retain(|(i, _)| *i != index);
+        let info = &self.layout[index];
         Some(AttributeSliceMut {
             data: &mut self.attributes,
             offset: info.offset,
@@ -252,7 +307,6 @@ mod tests {
         let mut buffer = PointBuffer::new(xyz_layout());
         buffer.push(&[1.0, 2.0, 3.0]);
         buffer.push(&[4.0, 5.0, 6.0]);
-        buffer.count = 2;
 
         assert_eq!(buffer.get(0).unwrap().data, &[1.0, 2.0, 3.0]);
         assert_eq!(

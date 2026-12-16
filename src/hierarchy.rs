@@ -180,7 +180,11 @@ impl<T: PotreeAsset> HierarchyAsync<T> for Hierarchy<T> {
 
         // initialize a stack
         let mut stack = VecDeque::new();
-        stack.push_back(node);
+        // the node becomes the root: its parent is not part of the output
+        stack.push_back(OctreeNode {
+            parent: None,
+            ..node
+        });
 
         // initialize the output nodes
         let mut nodes: Vec<OctreeNode> = Vec::new();
@@ -243,15 +247,22 @@ impl<T: PotreeAsset> HierarchyAsync<T> for Hierarchy<T> {
     }
 
     async fn load_points(&self, node: &OctreeNode) -> Result<Points, PotreeHierarchyError> {
+        if node.byte_size == 0 {
+            // some inner nodes are empty, see https://github.com/potree/potree/issues/1125
+            return Ok(self.metadata.load_points(0, &node.bounding_box, &[])?);
+        }
+
         let buffer = self
             .asset
             .read_octree(node.byte_offset, node.byte_size as usize)
             .await
             .map_err(|e| PotreeHierarchyError::Read(Box::new(e)))?;
 
-        let points = self
-            .metadata
-            .load_points(node.num_points, &node.bounding_box, &buffer)?;
+        let points = self.metadata.decode_points(
+            node.num_points,
+            &self.metadata.node_bounding_box(node),
+            &buffer,
+        )?;
 
         Ok(points)
     }

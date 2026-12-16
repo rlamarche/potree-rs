@@ -31,9 +31,14 @@ impl PotreeUrlAsset {
                     inner: InnerAsset::Http(PotreeHttpAsset::from_url(url)),
                 }),
                 #[cfg(feature = "fs")]
-                "file" => Ok(Self {
-                    inner: InnerAsset::Fs(PotreeFsAsset::from_path(parsed_url.path())),
-                }),
+                "file" => {
+                    let path = parsed_url.to_file_path().map_err(|_| {
+                        PotreeUrlAssetError::Unsupported(format!("Invalid file url {}", url))
+                    })?;
+                    Ok(Self {
+                        inner: InnerAsset::Fs(PotreeFsAsset::from_path(path)),
+                    })
+                }
                 _ => Err(PotreeUrlAssetError::Unsupported(format!(
                     "Unknown scheme {}",
                     scheme

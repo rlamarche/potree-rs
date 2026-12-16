@@ -31,9 +31,17 @@ impl BlockingPotreeUrlAsset {
                     inner: InnerAsset::Http(BlockingPotreeHttpAsset::from_url(url)),
                 }),
                 #[cfg(feature = "blocking_fs")]
-                "file" => Ok(Self {
-                    inner: InnerAsset::Fs(BlockingPotreeFsAsset::from_path(parsed_url.path())),
-                }),
+                "file" => {
+                    let path = parsed_url.to_file_path().map_err(|_| {
+                        BlockingPotreeUrlAssetError::Unsupported(format!(
+                            "Invalid file url {}",
+                            url
+                        ))
+                    })?;
+                    Ok(Self {
+                        inner: InnerAsset::Fs(BlockingPotreeFsAsset::from_path(path)),
+                    })
+                }
                 _ => Err(BlockingPotreeUrlAssetError::Unsupported(format!(
                     "Unknown scheme {}",
                     scheme

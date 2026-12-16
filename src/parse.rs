@@ -23,6 +23,9 @@ pub enum ParseHierarchyError {
     // Asset(#[from] PotreeAssetError),
     #[error("Invalid binary data")]
     InvalidBinaryData(#[from] binrw::error::Error),
+
+    #[error("Truncated hierarchy: some declared children are missing")]
+    MissingNodes,
     // #[error("There is nothing to load because node is not a proxy")]
     // NothingToLoad,
 
@@ -115,7 +118,9 @@ pub fn parse_flat_hierarchy(
             }
 
             // get mutable access to the pre-allocated child
-            let child = &mut nodes[node_pos];
+            let child = nodes
+                .get_mut(node_pos)
+                .ok_or(ParseHierarchyError::MissingNodes)?;
             child
                 .name
                 .push_str(&format!("{}{}", current_name, child_index));
