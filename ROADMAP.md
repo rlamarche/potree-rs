@@ -65,21 +65,20 @@ bytes per point, against 76 today). Raw colors are not exposed yet: they are nor
 - **A7. Features.** `blocking_reqwest` pulls in the async API and tokio. `fs` silently does blocking
   I/O, then requires a tokio runtime once any crate enables `reqwest`. Make features additive.
 - **A8. Dependencies.** `glam` is public only through `Aabb`: use `[f64; 3]` and make it private, so
-  Bevy upgrades stop being breaking. Relax `wasm-bindgen = "=0.2.106"`, which blocks downstream users.
+  Bevy upgrades stop being breaking.
 
 `BlockingPotreeAsset::read_metadata` should return `Bytes` like its async counterpart (with A1).
 
 ## Release
 
-- **R1.** `Cargo.toml`: version 0.0.1 (currently 0.1.0), description, license, repository, keywords,
-  categories, `rust-version`, docs.rs features. Exclude editor, wasm and script files.
-- **R2.** Document the public API.
+- **R1.** Done: `Cargo.toml` metadata, packaged files, minimum Rust version (1.88).
+- **R2.** Done: the public API is documented, and CI rejects undocumented items.
 - **R3.** Done: CI (`.github/workflows/ci.yml`). The wasm examples (nightly) are not covered.
 - **R4.** A small real cloud as a committed fixture, checked against Potree's output. The full
   `heidentor` sample decodes correctly (`tests/heidentor.rs`, run on demand) but is BROTLI only, not
   georeferenced, and has no `gps-time` or normals: it does not exercise B01-B04 or B12. A second sample
   (`DEFAULT`, UTM, `gps-time`) is needed.
-- **R5.** README: quick start, feature table. Add the missing `THIRD_PARTY_LICENSES.md`. Changelog.
+- **R5.** README: quick start, feature table. Changelog.
 - **R6.** `cargo publish --dry-run`, tag, publish, move `bevy_pointcloud` to the crates.io version.
 
 The name `potree` was free on crates.io on 2026-12-16. Cargo treats every 0.0.x release as breaking,

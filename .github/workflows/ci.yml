@@ -60,6 +60,25 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --lib --tests --features "${{ matrix.features }}"
 
+  msrv:
+    name: Minimum Rust version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # keep in sync with `rust-version` in Cargo.toml
+      - uses: dtolnay/rust-toolchain@1.88
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --lib --features "$FEATURES"
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo publish --dry-run --features "$FEATURES"
+
   wasm:
     name: WASM (${{ matrix.features }})
     runs-on: ubuntu-latest

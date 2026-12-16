@@ -31,7 +31,9 @@ Rust parser/loader for the Potree 2 point cloud format (`metadata.json`, `hierar
 - When both HTTP clients are enabled, `reqwest` takes precedence over `ehttp`.
 - `glam` types are public API: keep the version aligned with the one used by Bevy.
 - `bevy_pointcloud` tracks the `main` branch: its `main` must keep compiling.
-- `wasm-bindgen` is pinned exactly; the installed `wasm-bindgen` CLI must match.
+- Never pin `wasm-bindgen` exactly, it would block downstream users. To build the WASM examples, the
+  installed `wasm-bindgen` CLI must match the version in `Cargo.lock`.
+- Every public item is documented (`missing_docs`); examples in docs must compile.
 
 ## Build & test
 
