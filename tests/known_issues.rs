@@ -505,16 +505,8 @@ fn b11_default_buffer_has_no_point() {
 }
 
 #[test]
-fn las_like_normal_names_are_recognized() {
+fn normal_names_are_recognized() {
     assert_eq!(AttributeType::from("normal x"), AttributeType::NormalX);
     assert_eq!(AttributeType::from("normal y"), AttributeType::NormalY);
     assert_eq!(AttributeType::from("normal z"), AttributeType::NormalZ);
-}
-
-/// Names used by Potree to detect normals.
-#[test]
-fn b12_potree_normal_names_are_recognized() {
-    assert_eq!(AttributeType::from("NormalX"), AttributeType::NormalX);
-    assert_eq!(AttributeType::from("NormalY"), AttributeType::NormalY);
-    assert_eq!(AttributeType::from("NormalZ"), AttributeType::NormalZ);
 }

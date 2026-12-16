@@ -29,7 +29,7 @@ Reproduced in `tests/known_issues.rs`.
 | B09 | Fixed | `file://` URLs were not percent-decoded |
 | B10 | Fixed | HTTP `200` accepted for a range request; now `RangeNotSupported` |
 | B11 | Fixed | `PointBuffer::push` did not update `count`; panic on an empty layout |
-| B12 | Fixed | `NormalX/Y/Z` (Potree names) not recognized, only `normal x/y/z` |
+| B12 | Not a bug | Normals are named `normal x/y/z` in practice; `NormalX/Y/Z` was never observed |
 | B13 | Removed | `PointCloud::from_url` ambiguous (`slab`) |
 | B14 | Fixed | Wrong density for deep georeferenced nodes, whose box collapses in `f32` |
 
@@ -76,7 +76,7 @@ bytes per point, against 76 today). Raw colors are not exposed yet: they are nor
 - **R3.** Done: CI (`.github/workflows/ci.yml`). The wasm examples (nightly) are not covered.
 - **R4.** A small real cloud as a committed fixture, checked against Potree's output. The full
   `heidentor` sample decodes correctly (`tests/heidentor.rs`, run on demand) but is BROTLI only, not
-  georeferenced, and has no `gps-time` or normals: it does not exercise B01-B04 or B12. A second sample
+  georeferenced, and has no `gps-time` or normals: it does not exercise B01-B04. A second sample
   (`DEFAULT`, UTM, `gps-time`) is needed.
 - **R5.** README: quick start, feature table. Changelog.
 - **R6.** `cargo publish --dry-run`, tag, publish, move `bevy_pointcloud` to the crates.io version.

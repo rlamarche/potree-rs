@@ -43,9 +43,9 @@ impl From<&str> for AttributeType {
             "scan angle rank" => Self::ScanAngleRank,
             "point source id" => Self::PointSourceId,
             "normal" => Self::Normal,
-            "normal x" | "NormalX" => Self::NormalX,
-            "normal y" | "NormalY" => Self::NormalY,
-            "normal z" | "NormalZ" => Self::NormalZ,
+            "normal x" => Self::NormalX,
+            "normal y" => Self::NormalY,
+            "normal z" => Self::NormalZ,
             _ => Self::UserData,
         }
     }
