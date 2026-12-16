@@ -1,4 +1,4 @@
-use potree::{point_cloud::PointCloudAsync, prelude::*};
+use potree::prelude::*;
 use tracing::info;
 use tracing_subscriber::fmt;
 use tracing_subscriber_wasm::MakeConsoleWriter;
@@ -20,7 +20,7 @@ pub fn main() {
     spawn_local(async move {
         info!("Load pointcloud from local filesystem");
         // must be instantiated in main thread so the http requests are made on the main thread
-        let mut point_cloud = PointCloud::from_http_url("http://localhost:8080/assets/heidentor/")
+        let hierarchy = Hierarchy::from_http_url("http://localhost:8080/assets/heidentor/")
             .await
             .expect("Unable to load point cloud");
 
@@ -33,28 +33,29 @@ pub fn main() {
                     info!("Hello from spawned local!");
 
                     tracing::info!("Successfuly loaded point cloud hierarchy.");
-                    let snapshot = point_cloud.hierarchy_snapshot();
+                    let nodes = hierarchy
+                        .load_initial_hierarchy()
+                        .await
+                        .expect("Unable to load initial hierarchy");
                     tracing::info!(
                         "Successfuly loaded point cloud hierarchy with {} nodes",
-                        snapshot.len()
+                        nodes.len()
                     );
 
-                    let points = point_cloud
-                        .load_points(point_cloud.octree().root_id())
+                    let points = hierarchy
+                        .load_points(&nodes[0])
                         .await
                         .expect("Unable to load points");
 
                     tracing::info!("Loaded {} points", points.buffer.count);
 
-                    point_cloud
+                    let all_nodes = hierarchy
                         .load_entire_hierarchy()
                         .await
                         .expect("Unable to load entire hierarchy");
-
-                    let full_snapshot = point_cloud.hierarchy_snapshot();
                     tracing::info!(
                         "Successfuly loaded entire point cloud hierarchy with {} nodes.",
-                        full_snapshot.len()
+                        all_nodes.len()
                     );
                 });
 

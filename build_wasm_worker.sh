@@ -15,7 +15,7 @@ RUSTFLAGS="-C target-feature=+atomics,+bulk-memory,+mutable-globals \
   -C link-arg=--export=__tls_base \
   --cfg getrandom_backend=\"wasm_js\"" \
   cargo +nightly build \
-      --features="wasm_worker slab" \
+      --features="wasm_worker" \
       --example read_wasm_worker \
       --target wasm32-unknown-unknown \
       --profile wasm-release \

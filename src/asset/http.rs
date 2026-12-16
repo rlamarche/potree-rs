@@ -16,6 +16,13 @@ use wasm_bindgen_futures::spawn_local;
 
 use crate::asset::PotreeAsset;
 
+/// Status code and body.
+type Response = (u16, Bytes);
+
+/// Point cloud served over HTTP.
+///
+/// The server must support range requests. Uses `reqwest` if its feature is enabled, else `ehttp`.
+/// With `ehttp_local`, requests are sent from the thread which created the asset.
 pub struct PotreeHttpAsset {
     base_url: String,
     #[cfg(feature = "reqwest")]
@@ -27,12 +34,15 @@ pub struct PotreeHttpAsset {
 
 #[cfg(feature = "ehttp_local")]
 struct Request {
-    tx_response: oneshot::Sender<Result<Bytes, <PotreeHttpAsset as PotreeAsset>::Error>>,
+    tx_response: oneshot::Sender<Result<Response, <PotreeHttpAsset as PotreeAsset>::Error>>,
     url: String,
     headers: Option<BTreeMap<String, String>>,
 }
 
 impl PotreeHttpAsset {
+    /// Create an asset from the URL of the directory, or of one of its three files.
+    ///
+    /// This does not send any request.
     pub fn from_url(url: &str) -> Self {
         #[cfg(feature = "ehttp_local")]
         let tx_request = {
@@ -83,7 +93,7 @@ impl PotreeAsset for PotreeHttpAsset {
 
     async fn read_metadata(&self) -> Result<Bytes, Self::Error> {
         let metadata_url = format!("{}/metadata.json", self.base_url);
-        self.get(metadata_url.as_str(), None).await
+        Ok(self.get(metadata_url.as_str(), None).await?.1)
     }
 
     async fn read_hierarchy(&self, offset: u64, length: usize) -> Result<Bytes, Self::Error> {
@@ -105,7 +115,7 @@ impl PotreeHttpAsset {
         &self,
         url: &str,
         headers: Option<BTreeMap<String, String>>,
-    ) -> Result<Bytes, <Self as PotreeAsset>::Error> {
+    ) -> Result<Response, <Self as PotreeAsset>::Error> {
         let mut req = self.client.get(url);
 
         if let Some(hdrs) = headers {
@@ -114,7 +124,9 @@ impl PotreeHttpAsset {
             }
         }
 
-        Ok(req.send().await?.error_for_status()?.bytes().await?)
+        let response = req.send().await?.error_for_status()?;
+
+        Ok((response.status().as_u16(), response.bytes().await?))
     }
 
     #[cfg(all(feature = "ehttp", not(feature = "reqwest")))]
@@ -122,7 +134,7 @@ impl PotreeHttpAsset {
         &self,
         url: &str,
         headers: Option<BTreeMap<String, String>>,
-    ) -> Result<Bytes, <Self as PotreeAsset>::Error> {
+    ) -> Result<Response, <Self as PotreeAsset>::Error> {
         #[cfg(not(feature = "ehttp_local"))]
         {
             ehttp_get(url, headers).await
@@ -163,6 +175,11 @@ impl PotreeHttpAsset {
         length: usize,
         headers: Option<BTreeMap<String, String>>,
     ) -> Result<Bytes, <Self as PotreeAsset>::Error> {
+        if length == 0 {
+            // the end of a range is inclusive: an empty one can't be expressed
+            return Ok(Bytes::new());
+        }
+
         let end = offset
             .checked_add(length as u64)
             .map(|v| v - 1)
@@ -172,31 +189,36 @@ impl PotreeHttpAsset {
         let mut headers = headers.unwrap_or_default();
         headers.insert("range".to_string(), range_value);
 
-        self.get(url, Some(headers)).await
+        let (status, bytes) = self.get(url, Some(headers)).await?;
+        if status != 206 {
+            return Err(<Self as PotreeAsset>::Error::RangeNotSupported(status));
+        }
+
+        Ok(bytes)
     }
 }
 
+/// Error returned by [`PotreeHttpAsset`].
 #[derive(Debug, Error)]
 pub enum PotreeHttpAssetError {
+    /// The request failed, or the server returned an error status.
     #[cfg(feature = "reqwest")]
     #[error("Reqwest error: {0}")]
     Reqwest(#[from] reqwest::Error),
 
+    /// The request failed, or the server returned an error status.
     #[cfg(feature = "ehttp")]
     #[error("EHttp error: {0}")]
     Ehttp(String),
 
-    #[error("JSON error: {0}")]
-    Json(#[from] serde_json::Error),
+    /// The server ignored the range request, and would send the whole file for each read.
+    /// Contains the HTTP status.
+    #[error("The server does not support range requests (status {0} instead of 206)")]
+    RangeNotSupported(u16),
 
-    #[error("Unable to parse url: {0}")]
-    Url(#[from] url::ParseError),
-
+    /// Any other error.
     #[error("{0}")]
     Other(String),
-
-    #[error("Unsupported scheme: {0}")]
-    Unsupported(String),
 }
 
 #[cfg(feature = "ehttp_local")]
@@ -218,7 +240,7 @@ async fn process_requests(
 async fn ehttp_get(
     url: &str,
     headers: Option<BTreeMap<String, String>>,
-) -> Result<Bytes, <PotreeHttpAsset as PotreeAsset>::Error> {
+) -> Result<Response, <PotreeHttpAsset as PotreeAsset>::Error> {
     let headers = {
         if let Some(hdrs) = headers {
             let mut headers = ehttp::Headers::default();
@@ -260,5 +282,5 @@ async fn ehttp_get(
         )));
     }
 
-    Ok(response.bytes.into())
+    Ok((response.status, response.bytes.into()))
 }

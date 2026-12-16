@@ -1,4 +1,4 @@
-use potree::{asset::http::PotreeHttpAsset, hierarchy::HierarchyAsync, prelude::*};
+use potree::prelude::*;
 
 #[tokio::main(flavor = "current_thread")]
 pub async fn main() -> Result<(), Box<dyn std::error::Error + 'static>> {

@@ -8,11 +8,12 @@ use crate::asset::fs::PotreeFsAsset;
 use crate::asset::http::PotreeHttpAsset;
 use crate::asset::PotreeAsset;
 
+/// Point cloud read over HTTP or from the filesystem, depending on its URL.
 pub struct PotreeUrlAsset {
     inner: InnerAsset,
 }
 
-pub enum InnerAsset {
+enum InnerAsset {
     #[cfg(any(feature = "reqwest", feature = "ehttp"))]
     Http(PotreeHttpAsset),
     #[cfg(feature = "fs")]
@@ -20,6 +21,8 @@ pub enum InnerAsset {
 }
 
 impl PotreeUrlAsset {
+    /// Create an asset from a `http(s)://` or `file://` URL, or from a string without scheme:
+    /// a path if the `fs` feature is enabled, else a relative URL.
     pub fn from_url(url: &str) -> Result<Self, PotreeUrlAssetError> {
         if url.contains("://") {
             let parsed_url = Url::parse(url)?;
@@ -31,9 +34,14 @@ impl PotreeUrlAsset {
                     inner: InnerAsset::Http(PotreeHttpAsset::from_url(url)),
                 }),
                 #[cfg(feature = "fs")]
-                "file" => Ok(Self {
-                    inner: InnerAsset::Fs(PotreeFsAsset::from_path(parsed_url.path())),
-                }),
+                "file" => {
+                    let path = parsed_url.to_file_path().map_err(|_| {
+                        PotreeUrlAssetError::Unsupported(format!("Invalid file url {}", url))
+                    })?;
+                    Ok(Self {
+                        inner: InnerAsset::Fs(PotreeFsAsset::from_path(path)),
+                    })
+                }
                 _ => Err(PotreeUrlAssetError::Unsupported(format!(
                     "Unknown scheme {}",
                     scheme
@@ -111,20 +119,18 @@ impl PotreeAsset for PotreeUrlAsset {
     }
 }
 
+/// Error returned by [`PotreeUrlAsset`].
 #[derive(Debug, Error)]
 pub enum PotreeUrlAssetError {
+    /// The underlying asset failed to read its data.
     #[error("Read error: {0}")]
     Read(String),
 
-    #[error("JSON error: {0}")]
-    Json(#[from] serde_json::Error),
-
+    /// The URL is invalid.
     #[error("Unable to parse url: {0}")]
     Url(#[from] url::ParseError),
 
-    #[error("{0}")]
-    Other(String),
-
+    /// The URL scheme is not supported, or its feature is disabled.
     #[error("Unsupported scheme: {0}")]
     Unsupported(String),
 }

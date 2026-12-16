@@ -1,120 +1,110 @@
-# Potree file parser in RUST
+# potree
 
-Features / Roadmap:
+[![crates.io](https://img.shields.io/crates/v/potree.svg)](https://crates.io/crates/potree)
+[![docs.rs](https://docs.rs/potree/badge.svg)](https://docs.rs/potree)
+[![CI](https://github.com/rlamarche/potree-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/rlamarche/potree-rs/actions/workflows/ci.yml)
 
-- [x] Load data asynchronously
-- [x] Load (asynchronously) and parse hierarchy (lazy & entire) from filesystem or http
-- [x] Native & WASM compatibility
-- [x] WASM Multithread compatibility (using SharedArrayBuffer and specific http headers)
-- [x] Provide a simple slab implementation to load points progressively
-- [x] Customizable datasource (through `PotreeAsset` trait)
-- [x] Blocking API (through `BlockingPotreeAsset` trait)
-- [x] Brotli encoding support
-- [x] Load points
+Parser and loader for [Potree](https://github.com/potree/potree) 2 point clouds in Rust, as produced
+by [PotreeConverter](https://github.com/potree/PotreeConverter) 2.
 
-## Download sample potree file
+- Load nodes and points on demand, from the filesystem, over HTTP, or from your own source
+- Async and blocking APIs
+- Native and WASM, including web workers
+- `DEFAULT` (uncompressed) and `BROTLI` encodings, with all the point attributes
+- `f64` positions for georeferenced clouds, interleaved `f32` values for rendering
 
-Go in the `assets/heidentor` folder and run `dl.sh` script:
+This crate does not render anything: see
+[bevy_pointcloud](https://github.com/rlamarche/bevy_pointcloud) for a renderer based on it.
 
-```bash
-cd assets/heidentor/
-./dl.sh
-```
+The API may still change between 0.0.x versions.
 
-## Run the native examples
+## Usage
 
-### Load points from http using ehttp + tokio
-
-This example loads points from an http url source using ehttp client:
+All features are disabled by default, so enable at least one source:
 
 ```bash
-cargo run --features="ehttp tokio_dev" --example read_native_ehttp
+cargo add potree --features blocking_fs
 ```
 
-### Load points from http using reqwest + tokio
+```rust,no_run
+use potree::prelude::*;
 
-This example loads points from an http url source using reqwest client:
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // directory with metadata.json, hierarchy.bin and octree.bin
+    let cloud = Hierarchy::load_blocking(BlockingPotreeFsAsset::from_path("assets/heidentor"))?;
+    println!("{} points", cloud.metadata().points);
+
+    // the first levels of the octree, starting with the root
+    let nodes = cloud.load_initial_hierarchy()?;
+    let points = cloud.load_points(&nodes[0])?;
+
+    for [x, y, z] in points.buffer.positions().unwrap_or_default() {
+        println!("{x} {y} {z}");
+    }
+
+    Ok(())
+}
+```
+
+The async API is the same. See the [documentation](https://docs.rs/potree) to browse the octree, read
+other attributes or implement your own source.
+
+## Features
+
+| Feature | Enables |
+| --- | --- |
+| `fs` | Async API, from the filesystem. Reads block the thread unless `tokio` is enabled |
+| `reqwest` | Async API, over HTTP with `reqwest`. Enables `tokio` |
+| `ehttp` | Async API, over HTTP with `ehttp`, native and WASM |
+| `blocking_fs` | Blocking API, from the filesystem |
+| `blocking_reqwest` | Blocking API, over HTTP |
+| `async` | Async API only, for a custom source |
+| `tokio` | `fs` reads files with `tokio`, and then requires its runtime |
+| `wasm` | `ehttp` in a browser |
+| `wasm_worker` | Same, with requests sent from the thread which opened the cloud |
+
+HTTP servers must support range requests. The minimum Rust version is 1.88.
+
+## Examples
+
+The filesystem and WASM examples need the `heidentor` sample (about 120 MB):
 
 ```bash
-cargo run --features="reqwest tokio_dev" --example read_native_reqwest
+cd assets/heidentor && ./dl.sh
 ```
 
-### Load points from local filesystem
+| Source | Command |
+| --- | --- |
+| Filesystem | `cargo run --example read_native_fs --features fs,tokio_dev` |
+| Filesystem, blocking | `cargo run --example read_native_blocking_fs --features blocking_fs` |
+| HTTP, `reqwest` | `cargo run --example read_native_reqwest --features reqwest,tokio_dev` |
+| HTTP, `ehttp` | `cargo run --example read_native_ehttp --features ehttp,tokio_dev` |
+| HTTP, blocking | `cargo run --example read_native_blocking_http --features blocking_reqwest` |
 
-This example loads points from local filesystem:
+### WASM
+
+Building the WASM examples requires:
+
+- a nightly toolchain with the `rust-src` component and the `wasm32-unknown-unknown` target;
+- the `wasm-bindgen` CLI, in the same version as `wasm-bindgen` in your `Cargo.lock`.
 
 ```bash
-cargo run --features="fs tokio_dev" --example read_native_fs
+./build_wasm.sh         # loads the cloud in the main thread
+./build_wasm_worker.sh  # parses it in a web worker, requests are sent by the main thread
 ```
 
-### Load points from local filesystem using a slab structure:
-
-This example loads point cloud structure from local filesystem and store it in a slab data structure.
-
-Then, it loads the root node points.
-
-
-```bash
-cargo run --features="fs tokio_dev slab" --example read_native_slab
-```
-
-### Load points from local filesystem in a blocking way (no async deps)
-
-This example loads points from local filesystem:
-
-```bash
-cargo run --features="blocking_fs" --example read_native_blocking_fs
-```
-
-### Load points from http using reqwest blocking api
-
-This example loads points from local filesystem:
-
-```bash
-cargo run --features="blocking_reqwest" --example read_native_blocking_http
-```
-
-## Build WASM example
-
-This example loads a potree point cloud in the browser in the main thread.
-
-To prevent the worker to terminate and not executing async tasks, the example uses the hack mentionned in this issue: https://github.com/rustwasm/wasm-bindgen/issues/2945.
-
-To build the example, use the provided script: (install the required rust nightly if asked)
-
-```bash
-./build_wasm.sh
-```
-
-## Build WASM multithreaded example
-
-This example uses a webworker for parsing, and delegates the http requests to the main thread (using provided `EhttpClientLocal`).
-
-To prevent the worker to terminate and not executing async tasks, the example uses the hack mentionned in this issue: https://github.com/rustwasm/wasm-bindgen/issues/2945.
-
-To build the example, use the provided script: (install the required rust nightly if asked)
-
-```bash
-./build_wasm_worker.sh
-```
-
-## Run WASM simple or multithreaded example
-
-Install express and run `serve.js`:
-
-Note: this server sends the security headers to allow using workers in WASM.
+Then start the server, which sends the headers required by `SharedArrayBuffer`:
 
 ```bash
 npm install express
 node serve.js
 ```
 
-Open the browser at address http://localhost:8080/wasm/ and check network / console panels to see the requests / logs.
+Open <http://localhost:8080/wasm/> or <http://localhost:8080/wasm/worker.html>, and look at the
+browser console. Both examples keep the thread alive with a
+[workaround](https://github.com/rustwasm/wasm-bindgen/issues/2945), which logs an expected error.
 
-Open http://localhost:8080/wasm/worker.html for the worker example.
+## License
 
-## Credits
-
-- Potree file format has been created by Markus Schütz, see [Potree](https://github.com/potree/potree)
-  Copyright (c) 2011-2020, Markus Schütz  
-  Licensed under the BSD 2-Clause License (see THIRD_PARTY_LICENSES.md).
+[MIT](LICENSE). Parts of this crate are based on Potree, by Markus Schütz, under the BSD 2-Clause
+license: see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

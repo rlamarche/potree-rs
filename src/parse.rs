@@ -8,6 +8,7 @@ use crate::octree::{
     node::{NodeType, OctreeNode},
 };
 
+/// Error returned when `hierarchy.bin` is invalid.
 #[derive(Debug, Error)]
 pub enum ParseHierarchyError {
     // #[error("Hierarchy is already loaded")]
@@ -21,8 +22,13 @@ pub enum ParseHierarchyError {
 
     // #[error("Asset error: {0}")]
     // Asset(#[from] PotreeAssetError),
+    /// A node can't be read.
     #[error("Invalid binary data")]
     InvalidBinaryData(#[from] binrw::error::Error),
+
+    /// A node declares children which are not in the data.
+    #[error("Truncated hierarchy: some declared children are missing")]
+    MissingNodes,
     // #[error("There is nothing to load because node is not a proxy")]
     // NothingToLoad,
 
@@ -30,17 +36,26 @@ pub enum ParseHierarchyError {
     // NodeNotFound,
 }
 
+/// A node as stored in `hierarchy.bin`.
 #[binrw]
 #[derive(Clone, Debug)]
 #[br(little)]
 pub struct HierarchyNodeEntry {
+    /// Type of the node, see [`NodeType`].
     pub r#type: u8,
+    /// Existing children, one bit per octant.
     pub child_mask: u8,
+    /// Number of points.
     pub num_points: u32,
+    /// Offset of the points in `octree.bin`, or of the next chunk in `hierarchy.bin` for a proxy.
     pub byte_offset: u64,
+    /// Size in bytes of the points, or of the next chunk for a proxy.
     pub byte_size: u64,
 }
 
+/// Parse a chunk of `hierarchy.bin`, whose root is `proxy_node`.
+///
+/// Returns the root first, and parents before their children.
 pub fn parse_flat_hierarchy(
     proxy_node: &OctreeNode,
     buf: &[u8],
@@ -115,7 +130,9 @@ pub fn parse_flat_hierarchy(
             }
 
             // get mutable access to the pre-allocated child
-            let child = &mut nodes[node_pos];
+            let child = nodes
+                .get_mut(node_pos)
+                .ok_or(ParseHierarchyError::MissingNodes)?;
             child
                 .name
                 .push_str(&format!("{}{}", current_name, child_index));
